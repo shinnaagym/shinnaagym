@@ -1,7 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isAdminAuthed, isPayrollAuthed } from "@/lib/auth";
 import { isValidDateKey, isValidMonthKey } from "@/lib/date";
-import { getInsuranceRates, listPayrollRecords, savePayrollRecord, type ReferralEntry } from "@/lib/payroll";
+import {
+  getInsuranceRates,
+  getPriorSeveranceAccrualTotal,
+  listPayrollRecords,
+  savePayrollRecord,
+  type ReferralEntry,
+} from "@/lib/payroll";
 import {
   calculatePayroll,
   computeReferralAmountTotal,
@@ -174,8 +180,11 @@ export async function POST(req: NextRequest) {
   // 클라이언트가 보낸 결과 숫자는 신뢰하지 않고, 서버에서 동일한 순수 함수로
   // 다시 계산해 저장한다(화면 표시용 미리보기와 저장값이 항상 같은 로직을 타게 함).
   // 4대보험 요율도 클라이언트 값을 믿지 않고 저장된 설정(없으면 기본값)을 서버에서
-  // 직접 불러와 쓴다.
+  // 직접 불러와 쓴다. 퇴직연금 누적 적립액도 마찬가지로, 클라이언트가 계산한
+  // 값이 아니라 이 코치의 실제 저장된 과거 달 적립액 합계를 서버에서 직접 조회한다.
   const insuranceRates = await getInsuranceRates();
+  const priorSeveranceAccrualTotal =
+    coachId !== null ? await getPriorSeveranceAccrualTotal(coachId, yearMonth) : null;
   const result = calculatePayroll({
     employmentType,
     hiredAt,
@@ -188,6 +197,7 @@ export async function POST(req: NextRequest) {
     referralSupplyAmount: referralPaymentAmount,
     allocationOrder,
     insuranceRates,
+    priorSeveranceAccrualTotal,
     declaredMonthlyCompensation,
     mandatorySessionsOverride,
     withholdingIncomeTax,

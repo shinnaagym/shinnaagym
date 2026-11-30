@@ -244,6 +244,14 @@ export interface PayrollInput {
    * FREELANCER_WITHHOLDING_RATE(3.3%)가 원천세 역할을 해 이 필드를 쓰지 않는다.
    */
   withholdingIncomeTax?: number;
+  /**
+   * 이 코치의 beforeYearMonth(=yearMonth) 이전 달들에 실제로 저장된 급여
+   * 명세서에서 뽑아 합산한 퇴직연금 누적 적립액(getPriorSeveranceAccrualTotal
+   * 참고). 값이 있으면 총 적립액(severanceEstimate)을 "실제 기록 누적 +
+   * 이번 달 적립액"으로 정확히 계산하고, 없으면(코치 id가 없는 수동 입력
+   * 등 과거 기록을 조회할 수 없는 경우) 근속일수 기반 간이 추정으로 대체한다.
+   */
+  priorSeveranceAccrualTotal?: number | null;
 }
 
 export interface PayrollDeductions {
@@ -287,9 +295,12 @@ export interface PayrollResult {
   taxableAmount: number;
   deductions: PayrollDeductions;
   netPay: number;
-  /** 퇴직연금(DC형) 누적 적립 예상액(간이 계산). 정직원/팀장이 아니거나
-      시뮬레이션(tenureBucketOverride 지정) 모드면 null — 근속 1년 미만이어도
-      DC형은 가입 시점부터 바로 적립하므로 값이 있다. */
+  /** 퇴직연금(DC형) 누적 적립액. priorSeveranceAccrualTotal이 주어지면(실제
+      코치) 그동안 실제로 저장된 월별 적립액 합계 + 이번 달 적립액으로 정확히
+      계산하고, 없으면(과거 기록을 조회할 수 없는 수동 입력 등) 근속일수 기반
+      간이 추정으로 대체한다. 정직원/팀장이 아니거나 시뮬레이션
+      (tenureBucketOverride 지정) 모드면 null — 근속 1년 미만이어도 DC형은
+      가입 시점부터 바로 적립하므로 값이 있다. */
   severanceEstimate: number | null;
   /** 퇴직연금(DC형) 이번 달 적립액 = 총지급액 ÷ 12(연간 임금총액의 1/12를
       매달 적립하는 DC형 표준 방식). severanceEstimate와 같은 조건에서만
@@ -542,14 +553,19 @@ export function calculatePayroll(input: PayrollInput): PayrollResult {
   // 보여준다(근속 1년 미만자는 법정 퇴직급여 "지급" 대상에서는 빠지지만,
   // 이 스튜디오는 가입 시점부터 바로 적립하기로 했다).
   const severanceEligible = isRegularPayScale(employmentType) && !input.tenureBucketOverride;
-  // 누적 적립액은 입사일부터 지난 날짜 수로 계산해서 입사일이 비어있거나
-  // 잘못된 값이면 구할 수 없다(이번 달 적립액은 입사일과 무관하므로 영향
-  // 없음 — 아래 severanceMonthlyAccrual 참고).
-  const severanceEstimate =
-    severanceEligible && isValidDateKeyLocal(hiredAt)
-      ? round(grossPay * (daysBetween(hiredAt, referenceDate) / 365))
-      : null;
   const severanceMonthlyAccrual = severanceEligible ? round(grossPay / 12) : null;
+  // priorSeveranceAccrualTotal(실제로 저장된 과거 달들의 적립액 합계)이 있으면
+  // "실제 누적 + 이번 달 적립액"으로 정확히 계산한다. 없으면(코치 id가 없는
+  // 수동 입력 등 과거 기록을 조회할 수 없는 경우) 입사일부터 지난 날짜 수로
+  // 추정한다 — 입사일이 비어있거나 잘못된 값이면 그마저도 구할 수 없다.
+  const severanceEstimate =
+    severanceEligible && severanceMonthlyAccrual !== null
+      ? typeof input.priorSeveranceAccrualTotal === "number"
+        ? round(input.priorSeveranceAccrualTotal + severanceMonthlyAccrual)
+        : isValidDateKeyLocal(hiredAt)
+          ? round(grossPay * (daysBetween(hiredAt, referenceDate) / 365))
+          : null
+      : null;
 
   return {
     employmentType,

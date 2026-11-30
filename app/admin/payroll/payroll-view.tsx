@@ -75,6 +75,10 @@ export function PayrollView({
   const [referralEntryError, setReferralEntryError] = useState<string | null>(null);
   const [allocationOrder, setAllocationOrder] = useState<AllocationOrder>("proportional");
   const [loadingCounts, setLoadingCounts] = useState(false);
+  // 이 코치의 과거 달들에 실제로 저장된 퇴직연금 적립액 합계(없으면 null —
+  // 수동 입력 모드이거나 아직 못 불러온 상태. calculatePayroll은 이 값이
+  // null이면 근속일수 기반 간이 추정으로 대체한다).
+  const [priorSeveranceAccrualTotal, setPriorSeveranceAccrualTotal] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -141,6 +145,10 @@ export function PayrollView({
     // 직접 입력 모드로 바꾸면) 이전 코치 목록이 잠깐이라도 남아있지 않게 비운다.
     // 새 코치의 목록은 아래 useEffect가 비동기로 불러와 채운다.
     setCoachReferralEntries([]);
+    // 퇴직연금 과거 누적 적립액도 코치마다 다른 값이라, 코치를 바꾸면(또는
+    // 직접 입력 모드로 바꾸면) 이전 코치 값이 남아있지 않게 비운다. 새 코치의
+    // 값은 아래 useEffect가 비동기로 불러와 채운다.
+    setPriorSeveranceAccrualTotal(null);
   }
 
   // 코치+정산월이 정해지면 그 달 진행 수업 횟수를 자동으로 불러온다(수동 보정 가능).
@@ -165,6 +173,35 @@ export function PayrollView({
       }
     }
     void loadSessionCounts();
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedCoach, yearMonth]);
+
+  // 코치+정산월이 정해지면 퇴직연금 총 적립액 미리보기용으로, 그 코치의 과거
+  // 달들에 실제로 저장된 적립액 합계를 불러온다(수동 입력 모드는 조회할
+  // coachId가 없으니 건너뛴다 — 비우는 건 위 렌더링 중 상태 조정 블록이
+  // 코치를 바꾸는 순간 바로 처리하고, calculatePayroll은 null이면 간이
+  // 추정으로 대체한다).
+  useEffect(() => {
+    if (!selectedCoach || !yearMonth) return;
+    const coachId = selectedCoach.id;
+    let cancelled = false;
+    async function loadPriorSeveranceAccrualTotal() {
+      try {
+        const res = await fetch(
+          `/api/admin/payroll/severance-accrual?coachId=${coachId}&yearMonth=${yearMonth}`,
+        );
+        const data = res.ok ? await res.json() : null;
+        if (cancelled) return;
+        setPriorSeveranceAccrualTotal(
+          typeof data?.priorSeveranceAccrualTotal === "number" ? data.priorSeveranceAccrualTotal : null,
+        );
+      } catch {
+        if (!cancelled) setPriorSeveranceAccrualTotal(null);
+      }
+    }
+    void loadPriorSeveranceAccrualTotal();
     return () => {
       cancelled = true;
     };
@@ -286,6 +323,7 @@ export function PayrollView({
       declaredMonthlyCompensation: declaredMonthlyCompensationValue,
       mandatorySessionsOverride: mandatorySessionsOverrideValue,
       withholdingIncomeTax: withholdingIncomeTaxValue,
+      priorSeveranceAccrualTotal,
     }),
     [
       employmentType,
@@ -302,6 +340,7 @@ export function PayrollView({
       declaredMonthlyCompensationValue,
       mandatorySessionsOverrideValue,
       withholdingIncomeTaxValue,
+      priorSeveranceAccrualTotal,
     ],
   );
 
