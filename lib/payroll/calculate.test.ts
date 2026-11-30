@@ -224,6 +224,33 @@ test("입사일이 비어있으면(미등록 코치) 총 적립액은 null이지
   assert.ok((result.severanceMonthlyAccrual ?? 0) > 0);
 });
 
+test("priorSeveranceAccrualTotal을 주면 총 적립액은 실제 누적 + 이번 달 적립액으로 정확히 계산됨(근속일수 추정 안 씀)", () => {
+  const result = calculatePayroll({
+    employmentType: "regular",
+    hiredAt: "2026-01-01",
+    yearMonth: "2026-02", // 입사한 지 한 달 조금 넘은 시점
+    isTeamLead: false,
+    sessionCount1on1: 0,
+    sessionCount2on1: 0,
+    referralSupplyAmount: 0,
+    priorSeveranceAccrualTotal: 5_000_000, // 실제로 기록된 과거 달 누적(간이 추정이면 절대 안 나올 큰 값)
+  });
+  assert.equal(result.severanceEstimate, 5_000_000 + (result.severanceMonthlyAccrual ?? 0));
+});
+
+test("priorSeveranceAccrualTotal을 안 주면(수동 입력 등) 근속일수 기반 간이 추정으로 대체됨", () => {
+  const result = calculatePayroll({
+    employmentType: "regular",
+    hiredAt: "2026-01-01",
+    yearMonth: "2026-02",
+    isTeamLead: false,
+    sessionCount1on1: 0,
+    sessionCount2on1: 0,
+    referralSupplyAmount: 0,
+  });
+  assert.ok((result.severanceEstimate ?? 0) < (result.severanceMonthlyAccrual ?? 0) * 2);
+});
+
 test("근속 1년 이상이면 퇴직금 예상액과 이번 달 적립액이 계산됨", () => {
   const result = calculatePayroll({
     employmentType: "regular",

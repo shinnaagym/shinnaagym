@@ -209,6 +209,27 @@ export async function deletePayrollRecord(id: number): Promise<void> {
   await query(`DELETE FROM payroll_records WHERE id = $1`, [id]);
 }
 
+/** 이 코치의 beforeYearMonth 이전 달들에 실제로 저장된 급여명세서에서
+    "이번 달 적립액"(severanceMonthlyAccrual)을 달마다 하나씩(같은 달에
+    중복 저장돼 있으면 가장 최근 것만) 뽑아 합산한다 — 퇴직연금 총 적립액을
+    간이 추정 대신 실제 기록 누적으로 보여주기 위한 값. */
+export async function getPriorSeveranceAccrualTotal(
+  coachId: number,
+  beforeYearMonth: string,
+): Promise<number> {
+  const result = await query<{ total: string }>(
+    `SELECT COALESCE(SUM(monthly), 0) AS total FROM (
+       SELECT DISTINCT ON (year_month)
+         COALESCE((result->>'severanceMonthlyAccrual')::numeric, 0) AS monthly
+       FROM payroll_records
+       WHERE coach_id = $1 AND year_month < $2
+       ORDER BY year_month, created_at DESC
+     ) AS latest_per_month`,
+    [coachId, beforeYearMonth],
+  );
+  return Number(result.rows[0]?.total ?? 0);
+}
+
 /** 코치의 소개 결제 내역(coach_referral_entries)을 최신순으로 조회한다. 이
     목록은 특정 급여 월에 종속되지 않고, 관리자가 삭제하기 전까지 계속
     인센티브 산정에 반영된다. */
