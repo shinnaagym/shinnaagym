@@ -547,7 +547,7 @@ export function calculatePayroll(input: PayrollInput): PayrollResult {
   // 없음 — 아래 severanceMonthlyAccrual 참고).
   const severanceEstimate =
     severanceEligible && isValidDateKeyLocal(hiredAt)
-      ? round((grossPay * (daysBetween(hiredAt, referenceDate) / 365)) / 12)
+      ? round(grossPay * (daysBetween(hiredAt, referenceDate) / 365))
       : null;
   const severanceMonthlyAccrual = severanceEligible ? round(grossPay / 12) : null;
 
