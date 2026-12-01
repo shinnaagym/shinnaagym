@@ -4,6 +4,7 @@ import { Fragment, useEffect, useState } from "react";
 import type { CoachRow, EmploymentType, PayrollRecordRow } from "@/lib/db";
 import type { ReferralEntry } from "@/lib/payroll";
 import type { PayrollResult } from "@/lib/payroll/calculate";
+import { isRegularPayScale } from "@/lib/payroll/config";
 import { MandatoryGauge, PayComposition, PayrollSpecCard } from "./payroll-result";
 
 function formatWon(n: number): string {
@@ -17,11 +18,295 @@ const EMPLOYMENT_TYPE_LABEL: Record<EmploymentType, string> = {
   owner: "대표",
 };
 
-function PayrollRecordDetail({ record }: { record: PayrollRecordRow }) {
+/** PayrollRecordEditForm이 주고받는, 수동으로 고칠 수 있는 금액 항목들
+    (app/api/admin/payroll/[id]/route.ts의 PATCH 입력과 같은 모양). */
+interface EditState {
+  baseSalary: string;
+  mealAllowance: string;
+  lessonFee1on1: string;
+  lessonFee2on1: string;
+  teamLeadAllowance: string;
+  referralIncentive: string;
+  overtimeFeeAmount: string;
+  severanceMonthlyAccrual: string;
+  severanceEstimate: string;
+  insuranceBaseAmount: string;
+  nationalPension: string;
+  healthInsurance: string;
+  longTermCare: string;
+  employmentInsurance: string;
+  incomeTax: string;
+  freelancerWithholding: string;
+}
+
+function toEditState(result: PayrollResult): EditState {
+  return {
+    baseSalary: String(result.baseSalary),
+    mealAllowance: String(result.mealAllowance),
+    lessonFee1on1: String(result.lessonFee1on1),
+    lessonFee2on1: String(result.lessonFee2on1),
+    teamLeadAllowance: String(result.teamLeadAllowance),
+    referralIncentive: String(result.referralIncentive),
+    overtimeFeeAmount: String(result.overtimeFeeAmount),
+    severanceMonthlyAccrual: result.severanceMonthlyAccrual == null ? "" : String(result.severanceMonthlyAccrual),
+    severanceEstimate: result.severanceEstimate == null ? "" : String(result.severanceEstimate),
+    insuranceBaseAmount: String(result.insuranceBaseAmount),
+    nationalPension: String(result.deductions.nationalPension),
+    healthInsurance: String(result.deductions.healthInsurance),
+    longTermCare: String(result.deductions.longTermCare),
+    employmentInsurance: String(result.deductions.employmentInsurance),
+    incomeTax: String(result.deductions.incomeTax),
+    freelancerWithholding: String(result.deductions.freelancerWithholding),
+  };
+}
+
+function NumberField({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+}) {
+  return (
+    <label className="block">
+      <span className="block text-xs text-ink/50 mb-1">{label}</span>
+      <input
+        type="number"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className="w-full rounded-lg border border-line px-3 py-2 text-sm outline-none focus:border-coral"
+      />
+    </label>
+  );
+}
+
+function PayrollRecordEditForm({
+  record,
+  onCancel,
+  onSaved,
+}: {
+  record: PayrollRecordRow;
+  onCancel: () => void;
+  onSaved: (updated: PayrollRecordRow) => void;
+}) {
+  const result = record.result as PayrollResult;
+  const [edit, setEdit] = useState<EditState>(() => toEditState(result));
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const regularScale = isRegularPayScale(result.employmentType);
+  const hasSeverance = result.severanceMonthlyAccrual !== null;
+
+  function set<K extends keyof EditState>(key: K, v: string) {
+    setEdit((prev) => ({ ...prev, [key]: v }));
+  }
+
+  // 합계 미리보기 — 실제 계산은 서버에서 다시 하지만(클라이언트 값을 신뢰하지
+  // 않음), 저장 전에 바로바로 확인할 수 있게 같은 식으로 미리 더해 보여준다.
+  const n = (v: string) => Number(v) || 0;
+  const previewGrossPay =
+    n(edit.baseSalary) +
+    n(edit.mealAllowance) +
+    n(edit.lessonFee1on1) +
+    n(edit.lessonFee2on1) +
+    n(edit.teamLeadAllowance) +
+    n(edit.referralIncentive) +
+    n(edit.overtimeFeeAmount);
+  const previewDeduction = regularScale
+    ? n(edit.nationalPension) + n(edit.healthInsurance) + n(edit.longTermCare) + n(edit.employmentInsurance) + n(edit.incomeTax)
+    : n(edit.freelancerWithholding);
+  const previewNetPay = previewGrossPay - previewDeduction;
+
+  async function handleSubmit() {
+    setSaving(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/admin/payroll/${record.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          baseSalary: n(edit.baseSalary),
+          mealAllowance: n(edit.mealAllowance),
+          lessonFee1on1: n(edit.lessonFee1on1),
+          lessonFee2on1: n(edit.lessonFee2on1),
+          teamLeadAllowance: n(edit.teamLeadAllowance),
+          referralIncentive: n(edit.referralIncentive),
+          overtimeFeeAmount: n(edit.overtimeFeeAmount),
+          severanceMonthlyAccrual: hasSeverance ? n(edit.severanceMonthlyAccrual) : null,
+          severanceEstimate: hasSeverance ? n(edit.severanceEstimate) : null,
+          insuranceBaseAmount: n(edit.insuranceBaseAmount),
+          nationalPension: n(edit.nationalPension),
+          healthInsurance: n(edit.healthInsurance),
+          longTermCare: n(edit.longTermCare),
+          employmentInsurance: n(edit.employmentInsurance),
+          incomeTax: n(edit.incomeTax),
+          freelancerWithholding: n(edit.freelancerWithholding),
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.record) {
+        setError(data?.error ?? "저장에 실패했어요.");
+        return;
+      }
+      onSaved(data.record);
+    } catch {
+      setError("네트워크 오류가 발생했어요.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="rounded-2xl border border-coral/40 bg-white shadow-sm p-5 space-y-4">
+      <div>
+        <h3 className="font-display text-base mb-3">지급 항목</h3>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <NumberField label="기본급" value={edit.baseSalary} onChange={(v) => set("baseSalary", v)} />
+          <NumberField label="식대(비과세)" value={edit.mealAllowance} onChange={(v) => set("mealAllowance", v)} />
+          <NumberField label="수업료(1:1)" value={edit.lessonFee1on1} onChange={(v) => set("lessonFee1on1", v)} />
+          <NumberField label="수업료(2:1)" value={edit.lessonFee2on1} onChange={(v) => set("lessonFee2on1", v)} />
+          <NumberField label="팀장수당" value={edit.teamLeadAllowance} onChange={(v) => set("teamLeadAllowance", v)} />
+          <NumberField
+            label="소개 인센티브"
+            value={edit.referralIncentive}
+            onChange={(v) => set("referralIncentive", v)}
+          />
+          <NumberField
+            label="시간외수당"
+            value={edit.overtimeFeeAmount}
+            onChange={(v) => set("overtimeFeeAmount", v)}
+          />
+        </div>
+        <p className="text-xs text-ink/40 mt-2">총지급액은 위 항목 합계로 자동 계산돼요: {formatWon(previewGrossPay)}</p>
+      </div>
+
+      {hasSeverance && (
+        <div className="pt-4 border-t border-line/60">
+          <h3 className="font-display text-base mb-3">퇴직연금(DC형) 적립</h3>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <NumberField
+              label="이번 달 적립액"
+              value={edit.severanceMonthlyAccrual}
+              onChange={(v) => set("severanceMonthlyAccrual", v)}
+            />
+            <NumberField
+              label="총 적립액"
+              value={edit.severanceEstimate}
+              onChange={(v) => set("severanceEstimate", v)}
+            />
+          </div>
+        </div>
+      )}
+
+      <div className="pt-4 border-t border-line/60">
+        <h3 className="font-display text-base mb-3">4대보험·실지급액</h3>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {regularScale && (
+            <NumberField
+              label="보수월액"
+              value={edit.insuranceBaseAmount}
+              onChange={(v) => set("insuranceBaseAmount", v)}
+            />
+          )}
+          {regularScale ? (
+            <>
+              <NumberField
+                label="국민연금"
+                value={edit.nationalPension}
+                onChange={(v) => set("nationalPension", v)}
+              />
+              <NumberField
+                label="건강보험"
+                value={edit.healthInsurance}
+                onChange={(v) => set("healthInsurance", v)}
+              />
+              <NumberField
+                label="장기요양보험"
+                value={edit.longTermCare}
+                onChange={(v) => set("longTermCare", v)}
+              />
+              <NumberField
+                label="고용보험"
+                value={edit.employmentInsurance}
+                onChange={(v) => set("employmentInsurance", v)}
+              />
+              <NumberField label="원천세" value={edit.incomeTax} onChange={(v) => set("incomeTax", v)} />
+            </>
+          ) : (
+            <NumberField
+              label="원천징수(3.3%)"
+              value={edit.freelancerWithholding}
+              onChange={(v) => set("freelancerWithholding", v)}
+            />
+          )}
+        </div>
+        <p className="text-xs text-ink/40 mt-2">실지급액은 총지급액 - 공제합계로 자동 계산돼요: {formatWon(previewNetPay)}</p>
+      </div>
+
+      <div className="flex items-center gap-3 pt-2">
+        <button
+          type="button"
+          onClick={handleSubmit}
+          disabled={saving}
+          className="rounded-full bg-coral text-white px-5 py-2 text-sm font-medium hover:opacity-90 transition disabled:opacity-50"
+        >
+          {saving ? "저장 중..." : "수정 내용 저장"}
+        </button>
+        <button
+          type="button"
+          onClick={onCancel}
+          disabled={saving}
+          className="rounded-full border border-line px-5 py-2 text-sm font-medium text-ink/60 hover:bg-bone transition disabled:opacity-50"
+        >
+          취소
+        </button>
+        {error && <span className="text-sm text-coral">{error}</span>}
+      </div>
+    </div>
+  );
+}
+
+function PayrollRecordDetail({
+  record,
+  onUpdated,
+}: {
+  record: PayrollRecordRow;
+  onUpdated: (updated: PayrollRecordRow) => void;
+}) {
   const result = record.result as PayrollResult;
   const referralEntries = (record.referral_entries as ReferralEntry[] | null) ?? [];
+  const [editing, setEditing] = useState(false);
+
+  if (editing) {
+    return (
+      <div className="px-1 py-3">
+        <PayrollRecordEditForm
+          record={record}
+          onCancel={() => setEditing(false)}
+          onSaved={(updated) => {
+            onUpdated(updated);
+            setEditing(false);
+          }}
+        />
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-3 px-1 py-3">
+      <div className="flex items-center justify-between flex-wrap gap-2">
+        {record.is_manually_edited && (
+          <span className="text-xs text-coral font-medium">직접 수정한 금액이에요</span>
+        )}
+        <button
+          type="button"
+          onClick={() => setEditing(true)}
+          className="ml-auto rounded-full border border-line px-4 py-1.5 text-sm font-medium text-ink/60 hover:bg-bone transition"
+        >
+          수정
+        </button>
+      </div>
       <PayrollSpecCard
         employeeName={record.employee_name}
         yearMonth={record.year_month}
@@ -87,6 +372,10 @@ export function PayrollHistory({ coaches }: { coaches: CoachRow[] }) {
 
   function toggleExpanded(id: number) {
     setExpandedId((prev) => (prev === id ? null : id));
+  }
+
+  function handleUpdated(updated: PayrollRecordRow) {
+    setRecords((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
   }
 
   return (
@@ -184,7 +473,7 @@ export function PayrollHistory({ coaches }: { coaches: CoachRow[] }) {
                     {new Date(r.created_at).toLocaleString("ko-KR")} 저장
                   </p>
                 </div>
-                {expandedId === r.id && <PayrollRecordDetail record={r} />}
+                {expandedId === r.id && <PayrollRecordDetail record={r} onUpdated={handleUpdated} />}
               </div>
             ))}
           </div>
@@ -245,7 +534,7 @@ export function PayrollHistory({ coaches }: { coaches: CoachRow[] }) {
                       {isExpanded && (
                         <tr className="border-b border-line/40 last:border-0">
                           <td colSpan={8} className="bg-bone/20 px-4">
-                            <PayrollRecordDetail record={r} />
+                            <PayrollRecordDetail record={r} onUpdated={handleUpdated} />
                           </td>
                         </tr>
                       )}

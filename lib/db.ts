@@ -134,7 +134,7 @@ const SEED_HOLIDAYS_2027: Array<[string, string]> = [
 // 무거운 CREATE/ALTER 블록 전체는 건너뛴다. 아래 마이그레이션 내용을 바꿀
 // 때는(컬럼/인덱스 추가 등) 반드시 이 숫자를 올려야 다음 콜드 스타트에서
 // 실제로 적용된다.
-const SCHEMA_VERSION = 53;
+const SCHEMA_VERSION = 54;
 
 function runFullMigration(): Promise<void> {
   return getPool()
@@ -523,6 +523,11 @@ function runFullMigration(): Promise<void> {
         -- 여러 번 저장해도 매번 새 이력으로 남아야 해서 이 제약에서 제외한다.
         CREATE UNIQUE INDEX IF NOT EXISTS idx_payroll_records_coach_month_unique
           ON payroll_records(coach_id, year_month) WHERE coach_id IS NOT NULL;
+        -- 관리자가 '월별 이력'에서 금액을 직접 수정한 행인지 표시한다. true면
+        -- savePayrollRecord의 자동 저장(ON CONFLICT)이 이 행을 덮어쓰지 않고
+        -- 그대로 둔다 — 급여 계산 화면을 다시 열었다가 수동 교정이 자동 재계산
+        -- 값으로 조용히 되돌아가는 걸 막기 위함.
+        ALTER TABLE payroll_records ADD COLUMN IF NOT EXISTS is_manually_edited BOOLEAN NOT NULL DEFAULT false;
 
         -- 4대보험 요율/상한액 설정. 대표가 급여 계산 페이지(요율 설정 탭)에서
         -- 언제든 고칠 수 있는 단일 행(id=1로 고정) 설정값이다. 이 행이 없으면
@@ -1481,6 +1486,7 @@ export interface PayrollRecordRow {
   referral_entries: unknown;
   result: unknown;
   created_at: string;
+  is_manually_edited: boolean;
 }
 
 /** 코치별로 영구 보관하는 소개 결제 내역 한 건. 특정 급여 월에 종속되지 않고

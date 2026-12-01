@@ -157,7 +157,12 @@ export interface SavePayrollRecordInput {
     행을 덮어쓰고(ON CONFLICT ... DO UPDATE — idx_payroll_records_coach_month_unique
     참고), coach_id가 없는(직접 입력) 경우는 매번 새 이력으로 남는다. 급여
     계산 화면의 자동 저장이 달마다 중복 행을 쌓지 않고, 코치를 눌러 그 달로
-    돌아갈 때마다 같은 행을 계속 갱신할 수 있게 하기 위함. */
+    돌아갈 때마다 같은 행을 계속 갱신할 수 있게 하기 위함.
+
+    다만 그 행이 '월별 이력'에서 수동으로 금액을 고친 행(is_manually_edited)
+    이면 자동 저장이 덮어쓰지 않는다(DO UPDATE ... WHERE 절) — 그 경우 UPDATE
+    자체가 걸리지 않아 RETURNING이 빈 결과를 주므로, 그 행을 그대로 다시
+    조회해 반환한다. */
 export async function savePayrollRecord(
   input: SavePayrollRecordInput,
 ): Promise<PayrollRecordRow> {
@@ -177,6 +182,7 @@ export async function savePayrollRecord(
        referral_payment_amount = EXCLUDED.referral_payment_amount,
        referral_entries = EXCLUDED.referral_entries,
        result = EXCLUDED.result
+     WHERE NOT payroll_records.is_manually_edited
      RETURNING *`,
     [
       input.coachId,
@@ -192,7 +198,15 @@ export async function savePayrollRecord(
       JSON.stringify(input.result),
     ],
   );
-  return result.rows[0];
+  if (result.rows[0]) return result.rows[0];
+  // UPDATE가 is_manually_edited 때문에 막혀 아무 행도 반환되지 않은 경우 —
+  // 그 행을 그대로 다시 읽어 반환한다(coachId가 있을 때만 이 분기를 탈 수
+  // 있다: coach_id가 없으면애초에 ON CONFLICT 대상이 아니라 항상 새로 insert됨).
+  const existing = await query<PayrollRecordRow>(
+    `SELECT * FROM payroll_records WHERE coach_id = $1 AND year_month = $2`,
+    [input.coachId, input.yearMonth],
+  );
+  return existing.rows[0];
 }
 
 export interface PayrollRecordFilter {
@@ -223,6 +237,97 @@ export async function listPayrollRecords(
 
 export async function deletePayrollRecord(id: number): Promise<void> {
   await query(`DELETE FROM payroll_records WHERE id = $1`, [id]);
+}
+
+/** 월별 이력에서 관리자가 직접 교정할 수 있게 열어주는 금액 항목들. 총지급액/
+    공제합계/실지급액처럼 다른 항목들의 합으로 정해지는 값은 여기 없고,
+    applyPayrollResultEdit가 이 입력값들로부터 다시 계산한다. */
+export interface PayrollResultEditInput {
+  baseSalary: number;
+  mealAllowance: number;
+  lessonFee1on1: number;
+  lessonFee2on1: number;
+  teamLeadAllowance: number;
+  referralIncentive: number;
+  overtimeFeeAmount: number;
+  severanceMonthlyAccrual: number | null;
+  severanceEstimate: number | null;
+  insuranceBaseAmount: number;
+  nationalPension: number;
+  healthInsurance: number;
+  longTermCare: number;
+  employmentInsurance: number;
+  incomeTax: number;
+  freelancerWithholding: number;
+}
+
+/** 저장된 급여명세서(PayrollResult)에 수동 교정값을 적용한다. 근속구간·세션
+    횟수 같은 계산 전제는 건드리지 않고 그대로 유지하고, 금액 항목만 교체한
+    뒤 총지급액(구성요소 합)·공제합계·실지급액만 그 교체된 값들로 다시
+    계산한다 — 각 항목을 자유롭게 고쳐도 합계는 항상 정합성이 맞게. */
+export function applyPayrollResultEdit(
+  existing: PayrollResult,
+  edit: PayrollResultEditInput,
+): PayrollResult {
+  const grossPay =
+    edit.baseSalary +
+    edit.mealAllowance +
+    edit.lessonFee1on1 +
+    edit.lessonFee2on1 +
+    edit.teamLeadAllowance +
+    edit.referralIncentive +
+    edit.overtimeFeeAmount;
+  const totalDeduction =
+    edit.nationalPension +
+    edit.healthInsurance +
+    edit.longTermCare +
+    edit.employmentInsurance +
+    edit.incomeTax +
+    edit.freelancerWithholding;
+  return {
+    ...existing,
+    baseSalary: edit.baseSalary,
+    mealAllowance: edit.mealAllowance,
+    lessonFee1on1: edit.lessonFee1on1,
+    lessonFee2on1: edit.lessonFee2on1,
+    lessonFeeTotal: edit.lessonFee1on1 + edit.lessonFee2on1,
+    teamLeadAllowance: edit.teamLeadAllowance,
+    referralIncentive: edit.referralIncentive,
+    overtimeFeeAmount: edit.overtimeFeeAmount,
+    grossPay,
+    taxableAmount: grossPay - edit.mealAllowance,
+    netPay: grossPay - totalDeduction,
+    severanceMonthlyAccrual: edit.severanceMonthlyAccrual,
+    severanceEstimate: edit.severanceEstimate,
+    insuranceBaseAmount: edit.insuranceBaseAmount,
+    deductions: {
+      nationalPension: edit.nationalPension,
+      healthInsurance: edit.healthInsurance,
+      longTermCare: edit.longTermCare,
+      employmentInsurance: edit.employmentInsurance,
+      incomeTax: edit.incomeTax,
+      freelancerWithholding: edit.freelancerWithholding,
+      totalDeduction,
+    },
+  };
+}
+
+/** id로 저장된 급여명세서를 찾아 수동 교정값을 적용하고 is_manually_edited를
+    true로 표시해 저장한다 — 이후 급여 계산 화면의 자동 저장이 이 행을 다시
+    덮어쓰지 않는다(savePayrollRecord 참고). */
+export async function updatePayrollRecordResult(
+  id: number,
+  edit: PayrollResultEditInput,
+): Promise<PayrollRecordRow | null> {
+  const existing = await query<PayrollRecordRow>(`SELECT * FROM payroll_records WHERE id = $1`, [id]);
+  const row = existing.rows[0];
+  if (!row) return null;
+  const updatedResult = applyPayrollResultEdit(row.result as PayrollResult, edit);
+  const updated = await query<PayrollRecordRow>(
+    `UPDATE payroll_records SET result = $1, is_manually_edited = true WHERE id = $2 RETURNING *`,
+    [JSON.stringify(updatedResult), id],
+  );
+  return updated.rows[0] ?? null;
 }
 
 /** 이 코치의 beforeYearMonth 이전 달들에 실제로 저장된 급여명세서에서
