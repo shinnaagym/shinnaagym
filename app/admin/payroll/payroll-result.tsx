@@ -3,7 +3,7 @@ import type { ReferralEntry } from "@/lib/payroll";
 import type { PayrollResult } from "@/lib/payroll/calculate";
 import { DEFAULT_INSURANCE_RATES, isRegularPayScale } from "@/lib/payroll/config";
 
-function formatWon(n: number): string {
+export function formatWon(n: number): string {
   return `₩${Math.round(n).toLocaleString("ko-KR")}`;
 }
 

@@ -13,6 +13,7 @@ import {
 import { isRegularPayScale } from "@/lib/payroll/config";
 import { PrintButton } from "@/app/components/PrintButton";
 import { PayrollResultCards } from "./payroll-result";
+import { PreviousMonthSummary } from "./previous-month-summary";
 import { PayrollHistory } from "./payroll-history";
 import { PayrollInsuranceSettings } from "./payroll-insurance-settings";
 
@@ -842,6 +843,21 @@ export function PayrollView({
               </div>
             </div>
           </div>
+
+          {selectedCoach && (
+            <PreviousMonthSummary
+              coachId={selectedCoach.id}
+              coachName={selectedCoach.name}
+              employmentType={employmentType}
+              hiredAt={hiredAt}
+              isTeamLead={isTeamLead}
+              currentYearMonth={yearMonth}
+              insuranceRates={insuranceRates}
+              referralSupplyAmount={referralSupplyAmount}
+              declaredMonthlyCompensation={declaredMonthlyCompensationValue}
+              mandatorySessionsOverride={mandatorySessionsOverrideValue}
+            />
+          )}
 
           <PayrollResultCards
             employeeName={employeeName || "이름 미입력"}
