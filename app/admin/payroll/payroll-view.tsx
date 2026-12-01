@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { addMonthsToKey } from "@/lib/date";
 import type { CoachReferralEntryRow, CoachRow, EmploymentType } from "@/lib/db";
 import type { InsuranceRates } from "@/lib/payroll";
 import {
@@ -81,6 +82,9 @@ export function PayrollView({
   // null이면 근속일수 기반 간이 추정으로 대체한다).
   const [priorSeveranceAccrualTotal, setPriorSeveranceAccrualTotal] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
+  const [autoSaveStatus, setAutoSaveStatus] = useState<"idle" | "saving" | "saved" | "error">(
+    "idle",
+  );
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -150,6 +154,8 @@ export function PayrollView({
     // 직접 입력 모드로 바꾸면) 이전 코치 값이 남아있지 않게 비운다. 새 코치의
     // 값은 아래 useEffect가 비동기로 불러와 채운다.
     setPriorSeveranceAccrualTotal(null);
+    // 자동 저장 상태 표시도 이전 코치 것이 남아있지 않게 비운다.
+    setAutoSaveStatus("idle");
   }
 
   // 코치+정산월이 정해지면 그 달 진행 수업 횟수를 자동으로 불러온다(수동 보정 가능).
@@ -424,6 +430,19 @@ export function PayrollView({
     [baseInput],
   );
 
+  function buildSavePayload() {
+    return {
+      coachId: selectedCoach?.id ?? null,
+      employeeName,
+      ...baseInput,
+      referralEntries: selectedCoach
+        ? coachReferralEntries.map((e) => ({ note: e.note, amount: e.amount }))
+        : referralEntries
+            .filter((e) => e.note.trim() || Number(e.amount) > 0)
+            .map((e) => ({ note: e.note.trim(), amount: Number(e.amount) || 0 })),
+    };
+  }
+
   async function handleSave() {
     if (!employeeName) {
       setError("직원을 선택하거나 이름을 입력해주세요.");
@@ -436,16 +455,7 @@ export function PayrollView({
       const res = await fetch("/api/admin/payroll", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          coachId: selectedCoach?.id ?? null,
-          employeeName,
-          ...baseInput,
-          referralEntries: selectedCoach
-            ? coachReferralEntries.map((e) => ({ note: e.note, amount: e.amount }))
-            : referralEntries
-                .filter((e) => e.note.trim() || Number(e.amount) > 0)
-                .map((e) => ({ note: e.note.trim(), amount: Number(e.amount) || 0 })),
-        }),
+        body: JSON.stringify(buildSavePayload()),
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
@@ -459,6 +469,33 @@ export function PayrollView({
       setSaving(false);
     }
   }
+
+  // 등록된 코치는 "이 결과 저장" 버튼 없이도 자동으로 저장된다(월/연도 버튼으로
+  // 달을 옮겨 다녀도 코치+정산월 조합마다 한 행만 덮어쓰도록 savePayrollRecord가
+  // ON CONFLICT로 처리하므로, 같은 달을 여러 번 봐도 중복 이력이 쌓이지 않는다).
+  // 입력이 멈춘 뒤 잠깐(디바운스) 기다렸다가 저장해 타이핑 중간마다 요청을
+  // 보내지 않고, 그 달 진행 수업 횟수를 아직 불러오는 중(loadingCounts)이면
+  // 일시적으로 0인 값이 저장되지 않도록 기다린다. 직접 입력 모드는 코치 식별자가
+  // 없어 이 자동 저장 대상이 아니다(기존처럼 수동으로 저장).
+  useEffect(() => {
+    if (!selectedCoach || !employeeName || loadingCounts) return;
+    const payload = buildSavePayload();
+    const timer = setTimeout(async () => {
+      setAutoSaveStatus("saving");
+      try {
+        const res = await fetch("/api/admin/payroll", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        setAutoSaveStatus(res.ok ? "saved" : "error");
+      } catch {
+        setAutoSaveStatus("error");
+      }
+    }, 1200);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedCoach, employeeName, baseInput, coachReferralEntries, loadingCounts]);
 
   return (
     <div>
@@ -540,6 +577,53 @@ export function PayrollView({
                   placeholder="이름 입력"
                   className="w-full max-w-xs mt-2 rounded-lg border border-line px-3 py-2 text-sm outline-none focus:border-coral"
                 />
+              )}
+              {selectedCoach && (
+                <div className="mt-3 pt-3 border-t border-line/50">
+                  <div className="flex items-center gap-2 mb-2">
+                    <button
+                      type="button"
+                      onClick={() => setYearMonth(addMonthsToKey(yearMonth, -12))}
+                      aria-label="이전 연도"
+                      className="rounded-full w-6 h-6 flex items-center justify-center border border-line text-ink/50 hover:bg-bone"
+                    >
+                      ‹
+                    </button>
+                    <span className="text-sm font-medium w-14 text-center">{yearMonth.slice(0, 4)}년</span>
+                    <button
+                      type="button"
+                      onClick={() => setYearMonth(addMonthsToKey(yearMonth, 12))}
+                      aria-label="다음 연도"
+                      className="rounded-full w-6 h-6 flex items-center justify-center border border-line text-ink/50 hover:bg-bone"
+                    >
+                      ›
+                    </button>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => {
+                      const monthKey = `${yearMonth.slice(0, 4)}-${String(m).padStart(2, "0")}`;
+                      const active = monthKey === yearMonth;
+                      return (
+                        <button
+                          key={m}
+                          type="button"
+                          onClick={() => setYearMonth(monthKey)}
+                          className={[
+                            "rounded-lg px-2.5 py-1 text-xs font-medium border transition-colors",
+                            active
+                              ? "bg-ink text-white border-ink"
+                              : "border-line text-ink/60 hover:bg-bone",
+                          ].join(" ")}
+                        >
+                          {m}월
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <p className="text-xs text-ink/40 mt-1.5">
+                    달을 클릭하면 그 달 급여로 바뀌어요. 자동으로 저장되니 따로 저장할 필요 없어요.
+                  </p>
+                </div>
               )}
             </div>
 
@@ -870,14 +954,24 @@ export function PayrollView({
           />
 
           <div className="no-print flex items-center gap-3 flex-wrap">
-            <button
-              type="button"
-              onClick={handleSave}
-              disabled={saving}
-              className="rounded-full bg-coral text-white px-5 py-2.5 text-sm font-medium hover:opacity-90 transition disabled:opacity-50"
-            >
-              {saving ? "저장 중..." : "이 결과 저장"}
-            </button>
+            {selectedCoach ? (
+              <span className="text-sm text-ink/50">
+                {autoSaveStatus === "saving" && "자동 저장 중..."}
+                {autoSaveStatus === "saved" && "자동 저장됨 — '월별 이력'에서 확인할 수 있어요."}
+                {autoSaveStatus === "error" && (
+                  <span className="text-coral">자동 저장에 실패했어요. 잠시 후 다시 시도해요.</span>
+                )}
+              </span>
+            ) : (
+              <button
+                type="button"
+                onClick={handleSave}
+                disabled={saving}
+                className="rounded-full bg-coral text-white px-5 py-2.5 text-sm font-medium hover:opacity-90 transition disabled:opacity-50"
+              >
+                {saving ? "저장 중..." : "이 결과 저장"}
+              </button>
+            )}
             <PrintButton />
             {saveMessage && <span className="text-sm text-sage">{saveMessage}</span>}
             {error && <span className="text-sm text-coral">{error}</span>}
