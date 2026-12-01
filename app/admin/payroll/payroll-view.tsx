@@ -854,6 +854,7 @@ export function PayrollView({
               currentYearMonth={yearMonth}
               insuranceRates={insuranceRates}
               referralSupplyAmount={referralSupplyAmount}
+              referralEntries={coachReferralEntries.map((e) => ({ note: e.note, amount: e.amount }))}
               declaredMonthlyCompensation={declaredMonthlyCompensationValue}
               mandatorySessionsOverride={mandatorySessionsOverrideValue}
             />
