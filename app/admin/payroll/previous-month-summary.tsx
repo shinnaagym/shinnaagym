@@ -2,10 +2,10 @@
 
 import { useEffect, useState } from "react";
 import type { EmploymentType } from "@/lib/db";
-import type { InsuranceRates } from "@/lib/payroll";
+import type { InsuranceRates, ReferralEntry } from "@/lib/payroll";
 import { calculatePayroll, type PayrollResult } from "@/lib/payroll/calculate";
 import { addMonthsToKey } from "@/lib/date";
-import { formatWon } from "./payroll-result";
+import { PayrollSpecCard } from "./payroll-result";
 
 /** 급여 계산 화면에서, 현재 보고 있는 달의 코치가 "직전 달"에 받았을 급여를
     저장 여부와 무관하게 참고용으로 보여준다. 저장된 payroll_records가 있어야
@@ -21,6 +21,7 @@ export function PreviousMonthSummary({
   currentYearMonth,
   insuranceRates,
   referralSupplyAmount,
+  referralEntries,
   declaredMonthlyCompensation,
   mandatorySessionsOverride,
 }: {
@@ -32,6 +33,7 @@ export function PreviousMonthSummary({
   currentYearMonth: string;
   insuranceRates: InsuranceRates;
   referralSupplyAmount: number;
+  referralEntries?: ReferralEntry[];
   declaredMonthlyCompensation: number | null;
   mandatorySessionsOverride: number | null;
 }) {
@@ -102,25 +104,12 @@ export function PreviousMonthSummary({
   if (!result) return null;
 
   return (
-    <div className="rounded-2xl border border-line/60 bg-bone/40 p-4 mb-4 text-sm">
+    <div className="mb-6">
       <p className="text-xs text-ink/50 mb-2">
-        {previousYearMonth} {coachName}님 급여 (저장 여부와 무관하게 참고용으로 다시 계산한 값 — 원천세 등
-        매달 손으로 입력하는 값은 반영되지 않아요)
+        ↓ 저장 여부와 무관하게 참고용으로 다시 계산한 {previousYearMonth} 급여예요. 원천세 등 매달 손으로
+        입력하는 값은 반영되지 않아요.
       </p>
-      <div className="flex items-center justify-between py-0.5">
-        <span className="text-ink/60">총지급액</span>
-        <span>{formatWon(result.grossPay)}</span>
-      </div>
-      <div className="flex items-center justify-between py-0.5 font-semibold">
-        <span>실지급액(원천세 미반영)</span>
-        <span>{formatWon(result.netPay)}</span>
-      </div>
-      {result.severanceMonthlyAccrual !== null && (
-        <div className="flex items-center justify-between py-0.5">
-          <span className="text-ink/60">퇴직연금 적립액</span>
-          <span>{formatWon(result.severanceMonthlyAccrual)}</span>
-        </div>
-      )}
+      <PayrollSpecCard employeeName={coachName} yearMonth={previousYearMonth} result={result} referralEntries={referralEntries} />
     </div>
   );
 }
