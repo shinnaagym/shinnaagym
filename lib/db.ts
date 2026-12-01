@@ -134,7 +134,7 @@ const SEED_HOLIDAYS_2027: Array<[string, string]> = [
 // 무거운 CREATE/ALTER 블록 전체는 건너뛴다. 아래 마이그레이션 내용을 바꿀
 // 때는(컬럼/인덱스 추가 등) 반드시 이 숫자를 올려야 다음 콜드 스타트에서
 // 실제로 적용된다.
-const SCHEMA_VERSION = 52;
+const SCHEMA_VERSION = 53;
 
 function runFullMigration(): Promise<void> {
   return getPool()
@@ -506,6 +506,23 @@ function runFullMigration(): Promise<void> {
         );
         CREATE INDEX IF NOT EXISTS idx_payroll_records_year_month ON payroll_records(year_month);
         CREATE INDEX IF NOT EXISTS idx_payroll_records_coach_id ON payroll_records(coach_id);
+        -- 아래 유니크 인덱스를 걸기 전에, 이 제약이 생기기 전 자동 저장 없이도
+        -- 같은 코치·같은 달로 여러 번 저장해 생긴 중복 행이 있다면 가장 최근
+        -- (id가 가장 큰) 것만 남기고 지운다 — 유니크 인덱스 생성 자체가 기존
+        -- 중복 데이터 때문에 실패하는 걸 막기 위함. 중복이 없으면 아무 일도
+        -- 안 하므로 매번 다시 실행돼도 안전하다.
+        DELETE FROM payroll_records a USING payroll_records b
+          WHERE a.coach_id IS NOT NULL
+            AND a.coach_id = b.coach_id
+            AND a.year_month = b.year_month
+            AND a.id < b.id;
+        -- 등록된 코치(coach_id가 있는 경우)는 한 달에 명세서 하나만 있게 강제한다 —
+        -- 급여 계산 화면의 자동 저장이 매달마다 새 행을 쌓는 대신 그 달 행을
+        -- 덮어쓸 수 있게 하기 위함(savePayrollRecord의 ON CONFLICT 참고). 코치
+        -- 등록 없이 직접 입력하는 경우(coach_id가 NULL)는 자동 저장 대상이 아니라
+        -- 여러 번 저장해도 매번 새 이력으로 남아야 해서 이 제약에서 제외한다.
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_payroll_records_coach_month_unique
+          ON payroll_records(coach_id, year_month) WHERE coach_id IS NOT NULL;
 
         -- 4대보험 요율/상한액 설정. 대표가 급여 계산 페이지(요율 설정 탭)에서
         -- 언제든 고칠 수 있는 단일 행(id=1로 고정) 설정값이다. 이 행이 없으면

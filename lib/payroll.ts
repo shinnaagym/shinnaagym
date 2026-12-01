@@ -153,6 +153,11 @@ export interface SavePayrollRecordInput {
   result: PayrollResult;
 }
 
+/** coach_id가 있는(등록된 코치) 경우 같은 코치·같은 달 행이 이미 있으면 그
+    행을 덮어쓰고(ON CONFLICT ... DO UPDATE — idx_payroll_records_coach_month_unique
+    참고), coach_id가 없는(직접 입력) 경우는 매번 새 이력으로 남는다. 급여
+    계산 화면의 자동 저장이 달마다 중복 행을 쌓지 않고, 코치를 눌러 그 달로
+    돌아갈 때마다 같은 행을 계속 갱신할 수 있게 하기 위함. */
 export async function savePayrollRecord(
   input: SavePayrollRecordInput,
 ): Promise<PayrollRecordRow> {
@@ -161,6 +166,17 @@ export async function savePayrollRecord(
        (coach_id, employee_name, year_month, employment_type, hired_at, is_team_lead,
         session_count_1on1, session_count_2on1, referral_payment_amount, referral_entries, result)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+     ON CONFLICT (coach_id, year_month) WHERE coach_id IS NOT NULL
+     DO UPDATE SET
+       employee_name = EXCLUDED.employee_name,
+       employment_type = EXCLUDED.employment_type,
+       hired_at = EXCLUDED.hired_at,
+       is_team_lead = EXCLUDED.is_team_lead,
+       session_count_1on1 = EXCLUDED.session_count_1on1,
+       session_count_2on1 = EXCLUDED.session_count_2on1,
+       referral_payment_amount = EXCLUDED.referral_payment_amount,
+       referral_entries = EXCLUDED.referral_entries,
+       result = EXCLUDED.result
      RETURNING *`,
     [
       input.coachId,
