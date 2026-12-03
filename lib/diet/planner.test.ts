@@ -94,7 +94,10 @@ test("sanitizeProfile: 이름 없으면 거부, 이상한 값은 버린다", () 
   const p = sanitizeProfile({ name: "홍길동", weightKg: "70", age: 500, allergies: ["egg", "hack"] });
   assert.equal(p?.weightKg, 70);
   assert.equal(p?.age, null);
-  assert.deepEqual(p?.allergies, ["egg"]);
+  // 입력 화면에서 뺀 항목은 저장값이 있어도 기본값으로 되돌린다.
+  assert.deepEqual(p?.allergies, []);
+  assert.equal(p?.meals.length, 4);
+  assert.equal(p?.repeatTolerance, "low");
 });
 
 test("탄단지 비율은 합이 100", async () => {

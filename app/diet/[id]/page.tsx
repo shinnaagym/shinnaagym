@@ -2,13 +2,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { isAdminAuthed } from "@/lib/auth";
 import { ACTIVITY_LABELS, calcTargets, missingRequiredFields } from "@/lib/diet/calc";
-import {
-  ALLERGEN_LABELS,
-  CONDITION_LABELS,
-  DIET_TYPE_LABELS,
-  GOAL_LABELS,
-  PLACE_LABELS,
-} from "@/lib/diet/profile";
+import { GOAL_LABELS } from "@/lib/diet/profile";
 import { getDietClient, listDietPlans } from "@/lib/diet/store";
 import { PlanBuilder } from "./plan-builder";
 import { MacroSummary } from "../macro-summary";
@@ -63,11 +57,6 @@ export default async function DietClientPage({ params }: { params: Promise<{ id:
           <Row label="신체" value={`${p.gender === "male" ? "남" : "여"} · ${p.age ?? "-"}세 · ${p.heightCm ?? "-"}cm · ${p.weightKg ?? "-"}kg${p.bodyFatPct ? ` · 체지방 ${p.bodyFatPct}%` : ""}`} />
           <Row label="목표" value={`${GOAL_LABELS[p.goal]}${p.targetWeightKg ? ` → ${p.targetWeightKg}kg` : ""}${p.goal !== "maintain" && p.weeklyRateKg ? ` (주 ${p.weeklyRateKg}kg)` : ""}`} />
           <Row label="활동" value={`${ACTIVITY_LABELS[p.activityLevel]} · 운동 주 ${p.exerciseDaysPerWeek}회 ${p.exerciseMinutes}분${p.exerciseTime ? ` (${p.exerciseTime})` : ""}`} />
-          <Row label="식사" value={p.meals.map((m) => `${m.label} ${m.time}(${PLACE_LABELS[m.place]})`).join(", ")} />
-          <Row label="알레르기" value={p.allergies.map((a) => ALLERGEN_LABELS[a]).join(", ")} />
-          <Row label="질환" value={[p.conditions.map((c) => CONDITION_LABELS[c]).join(", "), p.conditionNote].filter(Boolean).join(" — ")} />
-          <Row label="식이" value={p.dietType === "normal" ? "" : DIET_TYPE_LABELS[p.dietType]} />
-          <Row label="싫어함" value={p.dislikedFoods} />
           <Row label="메모" value={p.notes} />
         </dl>
         <div className="rounded-2xl border border-[#dfe6dc] bg-white p-5">
