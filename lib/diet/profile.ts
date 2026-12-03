@@ -89,7 +89,7 @@ export function emptyProfile(): DietProfile {
     dietType: "normal",
     dislikedFoods: "",
     preferredFoods: "",
-    repeatTolerance: "medium",
+    repeatTolerance: "low",
     budget: "medium",
     alcohol: "",
     usesProteinPowder: false,
@@ -140,7 +140,7 @@ export function sanitizeProfile(raw: unknown): DietProfile | null {
         .filter((m) => m.time !== "")
     : d.meals;
 
-  return {
+  return applyFixedDefaults({
     name,
     phone: str(r.phone, 30).trim(),
     gender: oneOf(r.gender, ["male", "female"] as const, d.gender),
@@ -174,10 +174,36 @@ export function sanitizeProfile(raw: unknown): DietProfile | null {
     calorieOverride: num(r.calorieOverride, 800, 6000),
     proteinOverrideG: num(r.proteinOverrideG, 20, 400),
     notes: str(r.notes, 2000).trim(),
+  });
+}
+
+/** 입력 화면에서 뺀 항목들(식사 시간·건강 제한·생활 취향). 화면에서 고칠 수 없게 된
+    값이 예전 저장분에 남아 식단에 몰래 영향을 주지 않도록, 읽고 저장할 때마다 항상
+    이 기본값으로 되돌린다. 식사는 아침(집)·점심(외식)·간식(편의점)·저녁(집) 4끼로
+    고정하고, 7일 모두 다른 메뉴로 짠다. */
+function applyFixedDefaults(p: DietProfile): DietProfile {
+  const d = emptyProfile();
+  return {
+    ...p,
+    wakeTime: d.wakeTime,
+    sleepTime: d.sleepTime,
+    meals: d.meals,
+    allergies: [],
+    conditions: [],
+    conditionNote: "",
+    medications: "",
+    pregnantOrNursing: false,
+    dietType: "normal",
+    dislikedFoods: "",
+    preferredFoods: "",
+    repeatTolerance: "low",
+    budget: "medium",
+    alcohol: "",
+    usesProteinPowder: false,
   };
 }
 
 /** 예전에 저장된 프로필에 새 필드가 빠져 있어도 화면이 깨지지 않게 기본값을 채운다. */
 export function withDefaults(saved: unknown): DietProfile {
-  return { ...emptyProfile(), ...((saved ?? {}) as Partial<DietProfile>) };
+  return applyFixedDefaults({ ...emptyProfile(), ...((saved ?? {}) as Partial<DietProfile>) });
 }
