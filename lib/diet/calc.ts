@@ -164,3 +164,15 @@ export function calcTargets(p: DietProfile): MacroTargets {
     warnings,
   };
 }
+
+/** 탄수화물·단백질·지방이 칼로리에서 차지하는 비율(%). 합이 100이 되도록 맞춘다. */
+export function macroPercents(carbG: number, proteinG: number, fatG: number): { carb: number; protein: number; fat: number } {
+  const c = carbG * 4;
+  const p = proteinG * 4;
+  const f = fatG * 9;
+  const total = c + p + f;
+  if (total <= 0) return { carb: 0, protein: 0, fat: 0 };
+  const carb = Math.round((c / total) * 100);
+  const protein = Math.round((p / total) * 100);
+  return { carb, protein, fat: 100 - carb - protein };
+}

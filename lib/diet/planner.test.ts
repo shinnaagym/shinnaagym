@@ -96,3 +96,10 @@ test("sanitizeProfile: 이름 없으면 거부, 이상한 값은 버린다", () 
   assert.equal(p?.age, null);
   assert.deepEqual(p?.allergies, ["egg"]);
 });
+
+test("탄단지 비율은 합이 100", async () => {
+  const { macroPercents } = await import("./calc.ts");
+  const p = macroPercents(110, 135, 40);
+  assert.equal(p.carb + p.protein + p.fat, 100);
+  assert.deepEqual(p, { carb: 33, protein: 40, fat: 27 });
+});
