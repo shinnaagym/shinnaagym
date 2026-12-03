@@ -2,7 +2,7 @@
 
 import { useMemo, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { ACTIVITY_LABELS, calcTargets, missingRequiredFields } from "@/lib/diet/calc";
+import { ACTIVITY_LABELS, calcTargets, macroPercents, missingRequiredFields } from "@/lib/diet/calc";
 import {
   ALLERGEN_LABELS,
   BUDGET_LABELS,
@@ -146,6 +146,7 @@ export function ClientForm({ initial, clientId }: { initial: DietProfile; client
 
   const missing = missingRequiredFields(p);
   const targets = useMemo(() => (missing.length === 0 ? calcTargets(p) : null), [p, missing.length]);
+  const pct = targets ? macroPercents(targets.carbG, targets.proteinG, targets.fatG) : null;
 
   function updateMeal(i: number, patch: Partial<MealSlot>) {
     set(
@@ -409,17 +410,26 @@ export function ClientForm({ initial, clientId }: { initial: DietProfile; client
                 <div className="rounded-lg bg-white/10 py-2">
                   <p className="text-white/60 text-xs">단백질</p>
                   <p className="font-semibold">{targets.proteinG}g</p>
+                  <p className="text-[11px] text-white/60">{pct?.protein}%</p>
                 </div>
                 <div className="rounded-lg bg-white/10 py-2">
                   <p className="text-white/60 text-xs">탄수화물</p>
                   <p className="font-semibold">{targets.carbG}g</p>
+                  <p className="text-[11px] text-white/60">{pct?.carb}%</p>
                 </div>
                 <div className="rounded-lg bg-white/10 py-2">
                   <p className="text-white/60 text-xs">지방</p>
                   <p className="font-semibold">{targets.fatG}g</p>
+                  <p className="text-[11px] text-white/60">{pct?.fat}%</p>
                 </div>
               </div>
-              <p className="mt-3 text-xs text-white/70">
+              <p className="mt-3 text-sm">
+                탄 : 단 : 지 ={" "}
+                <b>
+                  {pct?.carb} : {pct?.protein} : {pct?.fat}
+                </b>
+              </p>
+              <p className="mt-1 text-xs text-white/70">
                 기초대사량 {targets.bmr.toLocaleString()} · 하루 소모량 {targets.tdee.toLocaleString()}kcal
               </p>
             </>

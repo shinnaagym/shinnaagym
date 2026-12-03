@@ -11,6 +11,7 @@ import {
 } from "@/lib/diet/profile";
 import { getDietClient, listDietPlans } from "@/lib/diet/store";
 import { PlanBuilder } from "./plan-builder";
+import { MacroSummary } from "../macro-summary";
 
 export const dynamic = "force-dynamic";
 
@@ -54,6 +55,8 @@ export default async function DietClientPage({ params }: { params: Promise<{ id:
           정보 수정
         </Link>
       </div>
+
+      {t && <MacroSummary calories={t.calories} carbG={t.carbG} proteinG={t.proteinG} fatG={t.fatG} />}
 
       <div className="grid gap-4 md:grid-cols-2">
         <dl className="rounded-2xl border border-[#dfe6dc] bg-white p-5">

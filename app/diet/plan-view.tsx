@@ -1,6 +1,8 @@
 // 생성된 식단 표시(저장 전 미리보기·저장된 식단·인쇄 공용). 훅이 없는 순수 표시용이라
 // 서버·클라이언트 컴포넌트 어디서든 쓸 수 있다.
+import { macroPercents } from "@/lib/diet/calc";
 import { PLACE_LABELS } from "@/lib/diet/profile";
+import { MacroSummary } from "./macro-summary";
 import type { DietPlan, PlanDay } from "@/lib/diet/types";
 
 /** 반복되는 날은 한 번만 보여준다(예: "1·3·5·7일차"). */
@@ -20,6 +22,11 @@ function diffLabel(actual: number, target: number): string {
   return pct === 0 ? "목표와 같음" : `목표 대비 ${pct > 0 ? "+" : ""}${pct}%`;
 }
 
+function ratioLabel(carb: number, protein: number, fat: number): string {
+  const p = macroPercents(carb, protein, fat);
+  return `${p.carb}:${p.protein}:${p.fat}`;
+}
+
 export function PlanView({ plan, clientName }: { plan: DietPlan; clientName: string }) {
   const t = plan.targets;
   const groups = groupDays(plan.days);
@@ -32,14 +39,9 @@ export function PlanView({ plan, clientName }: { plan: DietPlan; clientName: str
             <p className="text-xs uppercase tracking-widest text-[#2f5d4a]">신나아짐 맞춤 식단</p>
             <h2 className="text-xl font-semibold">{clientName} 회원님 7일 식단</h2>
           </div>
-          <div className="flex flex-wrap gap-2 text-sm">
-            <span className="rounded-full bg-[#2f5d4a] px-3 py-1 font-semibold text-white">
-              {t.calories.toLocaleString()}kcal
-            </span>
-            <span className="rounded-full bg-[#e7efe4] px-3 py-1">단백질 {t.proteinG}g</span>
-            <span className="rounded-full bg-[#e7efe4] px-3 py-1">탄수화물 {t.carbG}g</span>
-            <span className="rounded-full bg-[#e7efe4] px-3 py-1">지방 {t.fatG}g</span>
-          </div>
+        </div>
+        <div className="mt-4">
+          <MacroSummary calories={t.calories} carbG={t.carbG} proteinG={t.proteinG} fatG={t.fatG} />
         </div>
         {t.warnings.length > 0 && (
           <ul className="mt-4 space-y-1 rounded-xl bg-coral/5 p-3 text-sm text-ink/80">
@@ -61,7 +63,9 @@ export function PlanView({ plan, clientName }: { plan: DietPlan; clientName: str
             <h3 className="text-lg font-semibold">{label}</h3>
             <p className="text-sm text-ink/60">
               합계 <b className="text-ink">{day.kcal.toLocaleString()}kcal</b> · 단 {day.protein}g · 탄 {day.carb}g · 지{" "}
-              {day.fat}g <span className="ml-1 text-xs text-ink/40">({diffLabel(day.kcal, t.calories)})</span>
+              {day.fat}g{" "}
+              <span className="text-xs text-ink/50">(탄:단:지 {ratioLabel(day.carb, day.protein, day.fat)})</span>
+              <span className="ml-1 text-xs text-ink/40">({diffLabel(day.kcal, t.calories)})</span>
             </p>
           </div>
           <div className="divide-y divide-[#eef2ec]">
