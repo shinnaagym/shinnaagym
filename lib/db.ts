@@ -134,7 +134,7 @@ const SEED_HOLIDAYS_2027: Array<[string, string]> = [
 // 무거운 CREATE/ALTER 블록 전체는 건너뛴다. 아래 마이그레이션 내용을 바꿀
 // 때는(컬럼/인덱스 추가 등) 반드시 이 숫자를 올려야 다음 콜드 스타트에서
 // 실제로 적용된다.
-const SCHEMA_VERSION = 54;
+const SCHEMA_VERSION = 55;
 
 function runFullMigration(): Promise<void> {
   return getPool()
@@ -974,6 +974,26 @@ function runFullMigration(): Promise<void> {
             ALTER TABLE intake_questionnaires ADD COLUMN IF NOT EXISTS inbody_skeletal_muscle_mass NUMERIC;
             ALTER TABLE intake_questionnaires ADD COLUMN IF NOT EXISTS inbody_body_fat_mass NUMERIC;
             ALTER TABLE intake_questionnaires ADD COLUMN IF NOT EXISTS inbody_body_fat_percentage NUMERIC;
+
+            -- 식단 플래너(/diet). 기존 PT 회원(members)과는 별개로 관리한다 —
+            -- 식단만 받는 회원도 있어서. 회원 정보(키·체중·식사 시간·알레르기 등)는
+            -- 항목이 자주 늘어나므로 JSONB 하나에 통째로 저장한다(lib/diet/types.ts의
+            -- DietProfile). 생성된 식단도 그 시점 스냅샷으로 JSONB에 보관한다.
+            CREATE TABLE IF NOT EXISTS diet_clients (
+              id SERIAL PRIMARY KEY,
+              name TEXT NOT NULL,
+              profile JSONB NOT NULL,
+              created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+              updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+            );
+            CREATE TABLE IF NOT EXISTS diet_plans (
+              id SERIAL PRIMARY KEY,
+              client_id INTEGER NOT NULL REFERENCES diet_clients(id) ON DELETE CASCADE,
+              plan JSONB NOT NULL,
+              note TEXT NOT NULL DEFAULT '',
+              created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+            );
+            CREATE INDEX IF NOT EXISTS idx_diet_plans_client_id ON diet_plans(client_id);
             `,
           ),
           getPool().query(

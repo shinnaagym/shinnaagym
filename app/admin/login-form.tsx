@@ -37,7 +37,14 @@ if (typeof window !== "undefined") {
   window.onRecaptchaApiLoad = () => registeredRenderFn?.();
 }
 
-export function LoginForm({ recaptchaSiteKey }: { recaptchaSiteKey: string }) {
+export function LoginForm({
+  recaptchaSiteKey,
+  redirectTo = "/admin/schedule",
+}: {
+  recaptchaSiteKey: string;
+  /** 로그인 후 이동할 곳 — 식단 플래너(/diet)도 같은 관리자 로그인을 쓴다. */
+  redirectTo?: string;
+}) {
   const router = useRouter();
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -87,7 +94,7 @@ export function LoginForm({ recaptchaSiteKey }: { recaptchaSiteKey: string }) {
         setError(data.error ?? "비밀번호가 올바르지 않아요.");
         return;
       }
-      router.replace("/admin/schedule");
+      router.replace(redirectTo);
       router.refresh();
     } catch {
       setError("네트워크 오류가 발생했어요. 잠시 후 다시 시도해주세요.");

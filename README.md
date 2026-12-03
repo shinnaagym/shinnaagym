@@ -15,6 +15,14 @@ Next.js(App Router) + Postgres로 만들어졌고, Vercel에 배포하는 것을
 - 예약 알림: `FORMSPREE_ENDPOINT`를 설정하면 새 예약이 접수될 때마다 Formspree를 통해
   연결된 Gmail로 알림 메일이 발송됩니다.
 
+## 식단 플래너 (`/diet`)
+
+트레이너용 회원 맞춤 식단 도구입니다(예약 홈페이지·관리자 화면과 분리된 별도 화면, 로그인은 관리자 비밀번호 공용).
+
+- 회원 정보(신체·목표·운동·식사 시간과 장소·알레르기·질환·취향)를 저장하고, 7일치 그램 단위 식단을 자동 생성·저장·인쇄합니다.
+- 계산 로직: `lib/diet/calc.ts`(칼로리·탄단지), `lib/diet/planner.ts`(메뉴·그램), 음식 DB: `lib/diet/foods.ts`
+- DB: `diet_clients`, `diet_plans` 테이블(앱이 자동 생성)
+
 ## 로컬 개발
 
 ```bash
