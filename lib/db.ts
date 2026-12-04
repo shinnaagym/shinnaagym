@@ -134,7 +134,7 @@ const SEED_HOLIDAYS_2027: Array<[string, string]> = [
 // 무거운 CREATE/ALTER 블록 전체는 건너뛴다. 아래 마이그레이션 내용을 바꿀
 // 때는(컬럼/인덱스 추가 등) 반드시 이 숫자를 올려야 다음 콜드 스타트에서
 // 실제로 적용된다.
-const SCHEMA_VERSION = 55;
+const SCHEMA_VERSION = 56;
 
 function runFullMigration(): Promise<void> {
   return getPool()
@@ -906,6 +906,21 @@ function runFullMigration(): Promise<void> {
               coach_id INTEGER NOT NULL REFERENCES coaches(id) ON DELETE CASCADE,
               created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
               UNIQUE (event_id, occurrence_date, coach_id)
+            );
+
+            -- 위 recurring_event_skips와 같은 목적이지만, as_memo=true인 정기
+            -- 일정(날짜별 메모장에 줄 하나만 추가하는 유형, 예: "러닝머신 기름칠")
+            -- 용이다. 이 유형은 코치별이 아니라 날짜 하나에 줄 하나로 공유되는
+            -- 항목이라 coach_id가 없다 — 관리자가 그 줄을 메모에서 완전히
+            -- 지우면(체크만 해제하는 것과 달리) 여기에 기록해, 다음
+            -- ensureRecurringEventSessions 실행에서 그 날짜에 다시 채워 넣지
+            -- 않게 한다.
+            CREATE TABLE IF NOT EXISTS recurring_memo_skips (
+              id SERIAL PRIMARY KEY,
+              event_id INTEGER NOT NULL REFERENCES recurring_events(id) ON DELETE CASCADE,
+              occurrence_date TEXT NOT NULL,
+              created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+              UNIQUE (event_id, occurrence_date)
             );
 
             -- 설정 화면에서 대표가 직접 고칠 수 있는 문자 발송 문구(PT 전/상담
