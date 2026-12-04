@@ -139,6 +139,13 @@ export default async function PtLogHistoryPage({
         + 새 평가 작성
       </Link>
 
+      <Link
+        href={`/admin/members/${idNum}/rehab-summary`}
+        className="block text-center rounded-full border border-ink/20 text-ink px-4 py-2.5 text-sm font-medium hover:border-coral hover:text-coral transition mb-4"
+      >
+        AI 운동 추천용 요약 복사
+      </Link>
+
       <div className="mb-4">
         <PtLogList ptLogs={ptLogs} />
       </div>

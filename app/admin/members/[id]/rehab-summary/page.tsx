@@ -1,0 +1,74 @@
+import Link from "next/link";
+import { notFound, redirect } from "next/navigation";
+import { isAdminAuthed } from "@/lib/auth";
+import { getMemberById } from "@/lib/schedule";
+import { listPtLogsByMember } from "@/lib/pt-logs";
+import { listPersonalExercisesByMember } from "@/lib/personal-exercises";
+import { listAssessmentsByMember } from "@/lib/assessments";
+import { getIntakeQuestionnaireByMember } from "@/lib/intake";
+import { listGoalMemosByMember } from "@/lib/goal-memos";
+import { buildRehabSummary } from "@/lib/rehab-summary";
+import { koreaTodayKey } from "@/lib/date";
+import { SummaryCopyBox } from "./summary-copy-box";
+
+/** 재활 가이드(claude.ai 아티팩트)의 "AI 운동 추천" 탭 — 요약문을 붙여넣는 곳. */
+const REHAB_GUIDE_URL = "https://claude.ai/artifact/M89iHDyGss2SpZuRChcQ9J#coach";
+
+export default async function RehabSummaryPage({ params }: { params: Promise<{ id: string }> }) {
+  if (!(await isAdminAuthed())) {
+    redirect("/admin");
+  }
+  const { id } = await params;
+  const idNum = Number(id);
+  if (!Number.isInteger(idNum)) {
+    notFound();
+  }
+  const [member, ptLogs, personalExercises, assessments, intake, goalMemos] = await Promise.all([
+    getMemberById(idNum),
+    listPtLogsByMember(idNum),
+    listPersonalExercisesByMember(idNum),
+    listAssessmentsByMember(idNum),
+    getIntakeQuestionnaireByMember(idNum),
+    listGoalMemosByMember(idNum),
+  ]);
+  if (!member) {
+    notFound();
+  }
+
+  const summary = buildRehabSummary({
+    member: { consultation_note: member.consultation_note, improvement_direction: member.improvement_direction },
+    intake,
+    assessments,
+    ptLogs,
+    personalExercises,
+    goalMemos,
+    today: koreaTodayKey(),
+  });
+
+  return (
+    <div className="mx-auto max-w-2xl px-6 py-8">
+      <div className="mb-6">
+        <p className="text-sm tracking-[0.2em] text-coral uppercase mb-1">Rehab Summary</p>
+        <h1 className="font-display text-2xl">{member.name}님의 AI 추천용 요약</h1>
+        <p className="text-sm text-ink/70 mt-2 leading-relaxed">
+          상담·초진 문진·최근 평가 3건·최근 PT 일지 10회·통증/수행 척도 추이를 한 번에 정리했어요. 복사해서
+          재활 가이드의 &quot;AI 운동 추천&quot; 탭이나 Claude 채팅에 붙여넣으면 현재 단계와 운동을 추천받을 수 있어요.
+        </p>
+      </div>
+
+      <SummaryCopyBox summary={summary} guideUrl={REHAB_GUIDE_URL} />
+
+      <p className="text-xs text-ink/60 mt-4 leading-relaxed">
+        이름·연락처·추천인은 요약에 넣지 않았지만, 상담 기록·메모처럼 직접 적은 글은 그대로 들어가요. 붙여넣기 전에
+        개인을 알아볼 수 있는 내용이 없는지 한 번 확인해 주세요.
+      </p>
+
+      <Link
+        href={`/admin/members/${idNum}/pt-log`}
+        className="inline-block mt-6 text-sm text-coral hover:underline"
+      >
+        ← PT 일지로 돌아가기
+      </Link>
+    </div>
+  );
+}
