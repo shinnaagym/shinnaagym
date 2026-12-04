@@ -251,17 +251,23 @@ export async function ensureRecurringEventSessions(): Promise<void> {
   const currentMonth = koreaCurrentMonthKey();
   const monthKeys = [currentMonth, addMonthsToKey(currentMonth, 1)];
 
-  const [holidaysResult, coaches, skipsResult] = await Promise.all([
+  const [holidaysResult, coaches, skipsResult, memoSkipsResult] = await Promise.all([
     query<HolidayRow>(`SELECT * FROM holidays`),
     listCoaches(true),
     query<{ event_id: number; occurrence_date: string; coach_id: number }>(
       `SELECT event_id, occurrence_date, coach_id FROM recurring_event_skips`,
+    ),
+    query<{ event_id: number; occurrence_date: string }>(
+      `SELECT event_id, occurrence_date FROM recurring_memo_skips`,
     ),
   ]);
   if (coaches.length === 0) return;
   const holidaySet = new Set(holidaysResult.rows.map((h) => h.holiday_date));
   const skipSet = new Set(
     skipsResult.rows.map((r) => `${r.event_id}:${r.occurrence_date}:${r.coach_id}`),
+  );
+  const memoSkipSet = new Set(
+    memoSkipsResult.rows.map((r) => `${r.event_id}:${r.occurrence_date}`),
   );
 
   const coachIds = coaches.map((c) => c.id);
@@ -370,8 +376,11 @@ export async function ensureRecurringEventSessions(): Promise<void> {
       );
     }
     // 이미 같은 이름의 줄이 있으면(체크 여부·체크박스 표시 유무와 무관하게)
-    // 중복 추가하지 않고, 관리자가 직접 적어둔 다른 줄은 그대로 둔다.
+    // 중복 추가하지 않고, 관리자가 직접 적어둔 다른 줄은 그대로 둔다. 관리자가
+    // 그 줄을 완전히 지워서 recurring_memo_skips에 기록된 경우도 다시 채우지
+    // 않는다(skipRecurringMemoOccurrence 참고).
     for (const { event, occurrenceDate } of memoOccurrences) {
+      if (memoSkipSet.has(`${event.id}:${occurrenceDate}`)) continue;
       const lines = linesByDate.get(occurrenceDate)!;
       if (!lines.some((l) => dailyMemoLineText(l) === event.name)) lines.push(event.name);
     }
@@ -407,6 +416,34 @@ export async function skipRecurringOccurrence(
          VALUES ($1, $2, $3)
          ON CONFLICT (event_id, occurrence_date, coach_id) DO NOTHING`,
         [row.id, occurrenceDate, coachId],
+      ),
+    ),
+  );
+}
+
+/**
+ * as_memo=true인 정기 일정이 날짜별 메모장에 채워 넣은 줄을 관리자가 그 줄
+ * 자체를 지웠을 때(체크만 해제한 게 아니라) 호출한다. 지워진 줄 텍스트와
+ * 이름이 같은 활성 as_memo 정기 일정이 있으면, 그 날짜를 "건너뛸 발생"으로
+ * 기록해 다음 ensureRecurringEventSessions 실행에서 그 날짜에 다시 채워 넣지
+ * 않게 한다. 일치하는 정기 일정이 없으면(관리자가 직접 적은 일반 메모 줄)
+ * 아무 일도 하지 않는다.
+ */
+export async function skipRecurringMemoOccurrence(
+  lineText: string,
+  occurrenceDate: string,
+): Promise<void> {
+  const { rows } = await query<{ id: number }>(
+    `SELECT id FROM recurring_events WHERE enabled AND as_memo = true AND name = $1`,
+    [lineText],
+  );
+  await Promise.all(
+    rows.map((row) =>
+      query(
+        `INSERT INTO recurring_memo_skips (event_id, occurrence_date)
+         VALUES ($1, $2)
+         ON CONFLICT (event_id, occurrence_date) DO NOTHING`,
+        [row.id, occurrenceDate],
       ),
     ),
   );
