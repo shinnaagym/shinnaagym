@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   EXERCISE_PURPOSE_OPTIONS,
@@ -428,6 +429,12 @@ export function IntakeForm({
             <p className="text-xs text-ink/40 mt-1">마지막 저장: {updatedAt}</p>
           )}
         </div>
+        <Link
+          href={`/admin/members/${memberId}/assessment`}
+          className="rounded-full border border-line px-3 py-1.5 text-xs hover:bg-bone transition"
+        >
+          평가지
+        </Link>
       </div>
 
       {pendingDraft && <DraftRestoreBanner onRestore={restoreDraft} onDiscard={discardDraft} />}

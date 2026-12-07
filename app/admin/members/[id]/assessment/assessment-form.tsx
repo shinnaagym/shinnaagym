@@ -1,6 +1,7 @@
 "use client";
 
 import { memo, useCallback, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ASSESSMENT_REGIONS,
@@ -785,6 +786,12 @@ export function AssessmentForm({
           <h1 className="font-display text-2xl">{isEditing ? "신체 평가지 수정" : "신체 평가지 작성"}</h1>
         </div>
         <div className="flex gap-2">
+          <Link
+            href={`/admin/members/${memberId}/intake`}
+            className="rounded-full border border-line px-3 py-1.5 text-xs hover:bg-bone transition"
+          >
+            초진 문진표
+          </Link>
           <button
             type="button"
             onClick={expandAll}
