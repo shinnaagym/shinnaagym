@@ -1,8 +1,8 @@
 // /api/wedding/[resource] 에서 쓰는 리소스별 입력 검증 + 테이블 매핑(서버 전용).
 // 컬럼 이름은 전부 이 파일의 상수에서만 오므로 SQL에 그대로 넣어도 안전하다.
 import { query } from "../db";
-import { isDateKey, isMonthKey, isTime } from "./dates";
-import { BUDGET_CATEGORIES, EXPENSE_CATEGORIES, FIXED_CATEGORIES, REPEAT_LABELS } from "./types";
+import { isDateKey, isMonthKey, isTime, todayKST } from "./dates";
+import { BUDGET_CATEGORIES, EXPENSE_CATEGORIES, FIXED_CATEGORIES, REPEAT_LABELS, SAVING_KIND_LABELS } from "./types";
 
 type Values = Record<string, string | number | boolean | null>;
 type Body = Record<string, unknown>;
@@ -122,6 +122,7 @@ export const RESOURCES: Record<string, ResourceDef> = {
           amount: a,
           pay_day: Number.isInteger(day) && day >= 1 && day <= 31 ? day : null,
           active: b.active !== false,
+          start_month: isMonthKey(b.startMonth) ? b.startMonth : todayKST().slice(0, 7),
           memo: text(b.memo, 300),
         },
       };
@@ -141,6 +142,29 @@ export const RESOURCES: Record<string, ResourceDef> = {
           spent_on: b.spentOn,
           owner_id: ownerId,
           category: oneOf(b.category, EXPENSE_CATEGORIES, "기타"),
+          amount: a,
+          memo: text(b.memo, 300),
+        },
+      };
+    },
+  },
+  savings: {
+    table: "wedding_savings",
+    sanitize(b, ids) {
+      if (!isDateKey(b.spentOn)) return { ok: false, error: "날짜를 확인해주세요." };
+      const ownerId = owner(b.ownerId, ids);
+      if (ownerId === undefined) return { ok: false, error: "대상을 다시 선택해주세요." };
+      const name = text(b.name, 60);
+      if (!name) return { ok: false, error: "상품·종목 이름을 입력해주세요." };
+      const a = amount(b.amount);
+      if (!a) return { ok: false, error: "금액을 입력해주세요." };
+      return {
+        ok: true,
+        values: {
+          spent_on: b.spentOn,
+          owner_id: ownerId,
+          kind: oneOf(b.kind, Object.keys(SAVING_KIND_LABELS), "saving"),
+          name,
           amount: a,
           memo: text(b.memo, 300),
         },

@@ -13,6 +13,8 @@ import {
   type WeddingInvite,
   type WeddingIncome,
   type WeddingMember,
+  type SavingKind,
+  type WeddingSaving,
   type WeddingSettings,
 } from "./types";
 
@@ -238,6 +240,7 @@ export async function listFixedCosts(): Promise<WeddingFixedCost[]> {
     amount: Number(r.amount),
     payDay: r.pay_day,
     active: r.active,
+    startMonth: r.start_month,
     memo: r.memo,
   }));
 }
@@ -257,6 +260,93 @@ export async function listExpenses(month: string): Promise<WeddingExpense[]> {
   }));
 }
 
+export async function listSavings(month: string): Promise<WeddingSaving[]> {
+  const { rows } = await query<any>(
+    `SELECT * FROM wedding_savings WHERE spent_on >= $1 AND spent_on < $2 ORDER BY spent_on DESC, id DESC`,
+    [`${month}-01`, `${month}-32`],
+  );
+  return rows.map((r) => ({
+    id: r.id,
+    spentOn: r.spent_on,
+    ownerId: r.owner_id,
+    kind: r.kind as SavingKind,
+    name: r.name,
+    amount: Number(r.amount),
+    memo: r.memo,
+  }));
+}
+
+export interface SavingsTotals {
+  yearInvest: number;
+  yearSaving: number;
+  allInvest: number;
+  allSaving: number;
+}
+
+/** 올해 누적 / 전체 누적 투자·적금 합계 */
+export async function savingsTotals(year: string): Promise<SavingsTotals> {
+  const { rows } = await query<any>(
+    `SELECT kind, SUM(amount) AS total,
+            SUM(CASE WHEN spent_on LIKE $1 THEN amount ELSE 0 END) AS year_total
+     FROM wedding_savings GROUP BY kind`,
+    [`${year}-%`],
+  );
+  const t: SavingsTotals = { yearInvest: 0, yearSaving: 0, allInvest: 0, allSaving: 0 };
+  for (const r of rows) {
+    if (r.kind === "invest") {
+      t.allInvest = Number(r.total);
+      t.yearInvest = Number(r.year_total);
+    } else {
+      t.allSaving += Number(r.total);
+      t.yearSaving += Number(r.year_total);
+    }
+  }
+  return t;
+}
+
+export interface YearMonthRow {
+  month: string;
+  income: number;
+  spent: number;
+  invest: number;
+  saving: number;
+  hasData: boolean;
+}
+
+/** 연간 보기용: 해당 연도 12개월의 수입·지출·투자·적금 합계(둘 합산). 고정비는 호출부에서 계산. */
+export async function yearTotals(year: string): Promise<YearMonthRow[]> {
+  const like = `${year}-%`;
+  const [inc, exp, sav] = await Promise.all([
+    query<any>(`SELECT month, SUM(amount) AS t FROM wedding_incomes WHERE month LIKE $1 GROUP BY month`, [like]),
+    query<any>(
+      `SELECT substring(spent_on, 1, 7) AS month, SUM(amount) AS t FROM wedding_expenses WHERE spent_on LIKE $1 GROUP BY 1`,
+      [like],
+    ),
+    query<any>(
+      `SELECT substring(spent_on, 1, 7) AS month, kind, SUM(amount) AS t FROM wedding_savings WHERE spent_on LIKE $1 GROUP BY 1, 2`,
+      [like],
+    ),
+  ]);
+  const rows: YearMonthRow[] = Array.from({ length: 12 }, (_, i) => ({
+    month: `${year}-${String(i + 1).padStart(2, "0")}`,
+    income: 0,
+    spent: 0,
+    invest: 0,
+    saving: 0,
+    hasData: false,
+  }));
+  const at = (m: string) => rows[Number(m.slice(5, 7)) - 1];
+  for (const r of inc.rows) Object.assign(at(r.month), { income: Number(r.t), hasData: true });
+  for (const r of exp.rows) Object.assign(at(r.month), { spent: Number(r.t), hasData: true });
+  for (const r of sav.rows) {
+    const row = at(r.month);
+    row.hasData = true;
+    if (r.kind === "invest") row.invest += Number(r.t);
+    else row.saving += Number(r.t);
+  }
+  return rows;
+}
+
 export async function listBudgetItems(): Promise<WeddingBudgetItem[]> {
   const { rows } = await query<any>(`SELECT * FROM wedding_budget_items ORDER BY category, id`);
   return rows.map((r) => ({
@@ -271,6 +361,23 @@ export async function listBudgetItems(): Promise<WeddingBudgetItem[]> {
   }));
 }
 /* eslint-enable @typescript-eslint/no-explicit-any */
+
+/** 지난달 투자·적금 기록을 이번 달 같은 날짜로 복사(이번 달에 이미 있으면 건너뜀). 말일은 그 달 마지막 날로. */
+export async function copySavingsFromPrevMonth(prevMonth: string, month: string): Promise<number> {
+  const existing = await listSavings(month);
+  if (existing.length) return 0;
+  const prev = await listSavings(prevMonth);
+  const [y, m] = month.split("-").map(Number);
+  const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  for (const s of prev) {
+    const day = Math.min(Number(s.spentOn.slice(8)), last);
+    await query(
+      `INSERT INTO wedding_savings (spent_on, owner_id, kind, name, amount, memo) VALUES ($1, $2, $3, $4, $5, $6)`,
+      [`${month}-${String(day).padStart(2, "0")}`, s.ownerId, s.kind, s.name, s.amount, s.memo],
+    );
+  }
+  return prev.length;
+}
 
 /** 지난달 수입 항목을 이번 달로 그대로 복사(이번 달에 이미 있으면 건너뜀). */
 export async function copyIncomesFromPrevMonth(prevMonth: string, month: string): Promise<number> {
