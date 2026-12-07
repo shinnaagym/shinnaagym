@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import Link from "next/link";
 import type {
+  ClosedSlotRow,
   CoachRow,
   ContractRow,
   FixedSlotType,
@@ -451,17 +452,20 @@ export function MembersView({
   initialMembers,
   coaches,
   initialFixedSlots,
+  initialClosedSlots,
   initialOpenId,
   initialShowContractView,
 }: {
   initialMembers: MemberWithProgress[];
   coaches: CoachRow[];
   initialFixedSlots: FixedSlotWithMember[];
+  initialClosedSlots: ClosedSlotRow[];
   initialOpenId?: number | null;
   initialShowContractView?: boolean;
 }) {
   const members = initialMembers;
   const fixedSlots = initialFixedSlots;
+  const closedSlots = initialClosedSlots;
   const activeCoaches = useMemo(() => coaches.filter((c) => c.active), [coaches]);
   const [search, setSearch] = useState("");
   const [coachFilter, setCoachFilter] = useState<number | "all" | "unassigned">("all");
@@ -952,6 +956,7 @@ export function MembersView({
 
       <FixedSlotSchedule
         fixedSlots={fixedSlots}
+        closedSlots={closedSlots}
         members={members}
         coaches={activeCoaches}
         coachFilter={coachFilter}
@@ -1012,6 +1017,7 @@ export function MembersView({
 
 function FixedSlotSchedule({
   fixedSlots,
+  closedSlots,
   members,
   coaches,
   coachFilter,
@@ -1019,6 +1025,7 @@ function FixedSlotSchedule({
   onChanged,
 }: {
   fixedSlots: FixedSlotWithMember[];
+  closedSlots: ClosedSlotRow[];
   members: MemberWithProgress[];
   coaches: CoachRow[];
   coachFilter: number | "all" | "unassigned";
@@ -1086,9 +1093,41 @@ function FixedSlotSchedule({
     return map;
   }, [fixedSlots]);
 
+  // "마감" 표시는 회원 배정과 무관하게 코치 단위로만 존재하므로, "미지정" 보기에서는
+  // 해당될 코치가 없어 항상 빈 목록이 된다.
+  const scopedClosed = useMemo(() => {
+    if (coachFilter === "all") return closedSlots;
+    if (coachFilter === "unassigned") return [];
+    return closedSlots.filter((slot) => slot.coach_id === coachFilter);
+  }, [closedSlots, coachFilter]);
+
+  const closedByCell = useMemo(() => {
+    const map = new Map<string, ClosedSlotRow[]>();
+    for (const slot of scopedClosed) {
+      const key = `${slot.weekday}-${slot.hour}`;
+      const entries = map.get(key) ?? [];
+      entries.push(slot);
+      map.set(key, entries);
+    }
+    return map;
+  }, [scopedClosed]);
+
+  // 피커 모달에서는 현재 보기 필터와 무관하게 이 칸의 전체 마감 현황을 봐야 한다.
+  const allClosedByCell = useMemo(() => {
+    const map = new Map<string, ClosedSlotRow[]>();
+    for (const slot of closedSlots) {
+      const key = `${slot.weekday}-${slot.hour}`;
+      const entries = map.get(key) ?? [];
+      entries.push(slot);
+      map.set(key, entries);
+    }
+    return map;
+  }, [closedSlots]);
+
   const [pickerCell, setPickerCell] = useState<{ weekday: number; hour: number } | null>(null);
   const [pickerMemberId, setPickerMemberId] = useState<number | "">("");
-  const [pickerTab, setPickerTab] = useState<"fixed" | "flexible">("fixed");
+  const [pickerTab, setPickerTab] = useState<"fixed" | "flexible" | "closed">("fixed");
+  const [pickerClosedCoachId, setPickerClosedCoachId] = useState<number | "">("");
   // "다른 가능한 시간" 탭에서 한 회원에 대해 동시에 후보로 걸어둘 시간들(중복 선택).
   const [flexibleHours, setFlexibleHours] = useState<Set<number>>(new Set());
   const [pickerSaving, setPickerSaving] = useState(false);
@@ -1105,6 +1144,7 @@ function FixedSlotSchedule({
     setPickerTab("fixed");
     setFlexibleHours(new Set([hour]));
     setPickerError(null);
+    setPickerClosedCoachId(coachFilter === "all" || coachFilter === "unassigned" ? "" : coachFilter);
   }
 
   // 회원 상세의 "가능한 요일·시간" 그리드에서 이 요일에 표시해둔 시간들을 뽑아온다
@@ -1171,6 +1211,37 @@ function FixedSlotSchedule({
     }
   }
 
+  async function addClosedPickerSlot(coachId: number) {
+    if (!pickerCell) return;
+    setPickerSaving(true);
+    setPickerError(null);
+    try {
+      const res = await fetch("/api/admin/closed-slots", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ coachId, weekday: pickerCell.weekday, hour: pickerCell.hour }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setPickerError(d.error ?? "마감 표시에 실패했습니다.");
+        return;
+      }
+      onChanged();
+    } finally {
+      setPickerSaving(false);
+    }
+  }
+
+  async function removeClosedPickerSlot(id: number) {
+    setPickerSaving(true);
+    try {
+      await fetch(`/api/admin/closed-slots/${id}`, { method: "DELETE" });
+      onChanged();
+    } finally {
+      setPickerSaving(false);
+    }
+  }
+
   /** 이름 배지를 다른 칸으로 드래그해서 놓으면, 삭제 후 다시 추가하지 않고 같은
       배정을 그 요일·시간으로 바로 옮긴다. */
   async function handleCellDrop(e: React.DragEvent, weekday: number, hour: number) {
@@ -1209,7 +1280,8 @@ function FixedSlotSchedule({
       <p className="text-xs text-ink/40 mb-3">
         한 시간대에는 &ldquo;고정&rdquo; 회원 한 명만 배정할 수 있어요(꽉 찬 배지 = 이동할 수 없음). 점선
         테두리 배지는 &ldquo;다른 가능한 시간&rdquo; 후보라 여러 칸·여러 명이 겹쳐도 괜찮아요. 고정
-        배정이 중복된 시간대는 옅은 붉은색 칸으로 표시돼요.
+        배정이 중복된 시간대는 옅은 붉은색 칸으로 표시돼요. 회색 &ldquo;마감&rdquo; 배지는 그
+        선생님이 그 시간에 수업할 수 없다는 뜻이에요.
       </p>
       {coachFilter === "all" && coaches.length > 0 && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 mb-3 text-xs text-ink/60">
@@ -1251,6 +1323,7 @@ function FixedSlotSchedule({
                   // 몇 명이 겹치든 충돌로 세지 않는다.
                   const fixedCount = entries.filter((e) => e.slotType === "fixed").length;
                   const over = coachFilter !== "all" && fixedCount > FIXED_SLOT_CAPACITY;
+                  const closedEntries = closedByCell.get(`${weekday}-${hour}`) ?? [];
                   const cellKey = `${weekday}-${hour}`;
                   const isDragOver = dragOverKey === cellKey;
                   return (
@@ -1321,6 +1394,25 @@ function FixedSlotSchedule({
                           })}
                         </div>
                       )}
+                      {closedEntries.length > 0 && (
+                        <div className="flex flex-wrap justify-center gap-1 mt-1">
+                          {closedEntries.map((entry) => {
+                            const coachStyle = coachColorMap.get(entry.coach_id);
+                            const coach = coaches.find((c) => c.id === entry.coach_id);
+                            return (
+                              <span
+                                key={entry.id}
+                                className={[
+                                  "rounded-full px-1.5 py-0.5 text-[11px] whitespace-nowrap bg-ink/5 text-ink/40",
+                                  coachStyle ? `border ${coachStyle.border}` : "border border-line",
+                                ].join(" ")}
+                              >
+                                {coachFilter === "all" && coach ? `${coach.name} 마감` : "마감"}
+                              </span>
+                            );
+                          })}
+                        </div>
+                      )}
                     </td>
                   );
                 })}
@@ -1366,6 +1458,17 @@ function FixedSlotSchedule({
             .sort((a, b) => a.name.localeCompare(b.name));
           const selectedMember =
             pickerMemberId === "" ? null : members.find((m) => m.id === pickerMemberId) ?? null;
+          // "마감"은 회원 배정과 무관한 코치 단위 표시라, "미지정" 보기에서도
+          // "전체" 보기와 똑같이 모든 코치를 대상으로 다룬다.
+          const currentClosed =
+            typeof coachFilter === "number"
+              ? (allClosedByCell.get(key) ?? []).filter((entry) => entry.coach_id === coachFilter)
+              : allClosedByCell.get(key) ?? [];
+          // "마감"으로 새로 표시할 수 있는 코치 목록 — 이미 이 칸이 마감 처리된
+          // 코치는 중복으로 또 표시할 수 없게 제외한다.
+          const closableCoaches = coaches
+            .filter((c) => (typeof coachFilter === "number" ? c.id === coachFilter : true))
+            .filter((c) => !currentClosed.some((entry) => entry.coach_id === c.id));
           return (
             <ModalShell
               title={`${FIXED_SLOT_WEEKDAY_LABELS[pickerCell.weekday]}요일 ${pickerCell.hour}시`}
@@ -1400,6 +1503,30 @@ function FixedSlotSchedule({
                   <p className="text-sm text-ink/40">아직 배정된 회원이 없어요.</p>
                 )}
 
+                {currentClosed.length > 0 && (
+                  <div className="space-y-1.5">
+                    {currentClosed.map((entry) => {
+                      const coach = coaches.find((c) => c.id === entry.coach_id);
+                      return (
+                        <div
+                          key={entry.id}
+                          className="flex items-center justify-between rounded-lg border border-line/60 bg-ink/5 px-3 py-2 text-sm"
+                        >
+                          <span className="text-ink/60">{coach?.name ?? "코치"} 마감</span>
+                          <button
+                            type="button"
+                            disabled={pickerSaving}
+                            onClick={() => removeClosedPickerSlot(entry.id)}
+                            className="text-xs text-coral hover:opacity-70 disabled:opacity-50"
+                          >
+                            해제
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
                 <div className="flex gap-1 rounded-lg bg-bone/60 p-1 text-sm">
                   <button
                     type="button"
@@ -1428,6 +1555,16 @@ function FixedSlotSchedule({
                   >
                     다른 가능한 시간
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => setPickerTab("closed")}
+                    className={[
+                      "flex-1 rounded-md py-1.5 font-medium transition",
+                      pickerTab === "closed" ? "bg-white shadow-sm" : "text-ink/50",
+                    ].join(" ")}
+                  >
+                    마감
+                  </button>
                 </div>
 
                 {pickerTab === "fixed" ? (
@@ -1453,7 +1590,7 @@ function FixedSlotSchedule({
                       추가
                     </button>
                   </div>
-                ) : (
+                ) : pickerTab === "flexible" ? (
                   <div className="space-y-2.5">
                     {flexibleMembers.length > 0 && (
                       <div className="flex flex-wrap gap-1.5">
@@ -1528,6 +1665,45 @@ function FixedSlotSchedule({
                     >
                       추가
                     </button>
+                  </div>
+                ) : (
+                  <div className="space-y-2.5">
+                    <p className="text-xs text-ink/50">
+                      선생님이 이 시간대에 수업할 수 없으면 마감으로 표시해두세요. 고정 회원
+                      배정과는 별개로 기록돼요.
+                    </p>
+                    {closableCoaches.length > 0 ? (
+                      <div className="flex items-center gap-2">
+                        <select
+                          value={pickerClosedCoachId}
+                          onChange={(e) =>
+                            setPickerClosedCoachId(e.target.value === "" ? "" : Number(e.target.value))
+                          }
+                          className="flex-1 min-w-0 rounded-lg border border-line bg-white px-3 py-2 text-sm outline-none focus:border-coral"
+                        >
+                          <option value="">코치 선택</option>
+                          {closableCoaches.map((c) => (
+                            <option key={c.id} value={c.id}>
+                              {c.name}
+                            </option>
+                          ))}
+                        </select>
+                        <button
+                          type="button"
+                          disabled={pickerSaving || pickerClosedCoachId === ""}
+                          onClick={() => addClosedPickerSlot(pickerClosedCoachId as number)}
+                          className="shrink-0 rounded-full bg-ink/70 text-white px-4 py-2 text-sm font-medium hover:opacity-90 transition disabled:opacity-50"
+                        >
+                          마감으로 표시
+                        </button>
+                      </div>
+                    ) : (
+                      <p className="text-sm text-ink/40">
+                        {coaches.length === 0
+                          ? "등록된 코치가 없어요."
+                          : "이 시간대는 이미 모두 마감 처리됐어요."}
+                      </p>
+                    )}
                   </div>
                 )}
                 {pickerError && <p className="text-sm text-coral">{pickerError}</p>}

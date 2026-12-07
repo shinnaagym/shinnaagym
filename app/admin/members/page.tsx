@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { isAdminAuthed } from "@/lib/auth";
 import { addDaysToKey, koreaTodayKey, mondayOfWeek } from "@/lib/date";
-import { listCoaches, listFixedSlots, listMembersWithProgress } from "@/lib/schedule";
+import { listClosedSlots, listCoaches, listFixedSlots, listMembersWithProgress } from "@/lib/schedule";
 import { MembersView } from "./members-view";
 
 export default async function AdminMembersPage({
@@ -21,10 +21,11 @@ export default async function AdminMembersPage({
   const nextWeekMonday = addDaysToKey(thisWeekMonday, 7);
   const nextWeekSunday = addDaysToKey(nextWeekMonday, 6);
 
-  const [members, coaches, fixedSlots] = await Promise.all([
+  const [members, coaches, fixedSlots, closedSlots] = await Promise.all([
     listMembersWithProgress(nextWeekMonday, nextWeekSunday),
     listCoaches(),
     listFixedSlots(),
+    listClosedSlots(),
   ]);
 
   return (
@@ -36,6 +37,7 @@ export default async function AdminMembersPage({
         initialMembers={members}
         coaches={coaches}
         initialFixedSlots={fixedSlots}
+        initialClosedSlots={closedSlots}
         initialOpenId={openId}
         initialShowContractView={openContractView}
       />

@@ -4,6 +4,7 @@ import { revalidateTag, unstable_cache } from "next/cache";
 import { query } from "./db";
 import type {
   ClassSessionRow,
+  ClosedSlotRow,
   CoachRow,
   EmploymentType,
   FixedSlotRow,
@@ -622,6 +623,32 @@ export async function addFixedSlot(
 
 export async function removeFixedSlot(id: number): Promise<void> {
   await query(`DELETE FROM fixed_slots WHERE id = $1`, [id]);
+}
+
+export async function listClosedSlots(): Promise<ClosedSlotRow[]> {
+  const result = await query<ClosedSlotRow>(
+    `SELECT * FROM closed_slots ORDER BY weekday ASC, hour ASC`,
+  );
+  return result.rows;
+}
+
+export async function addClosedSlot(
+  coachId: number,
+  weekday: number,
+  hour: number,
+): Promise<ClosedSlotRow> {
+  const result = await query<ClosedSlotRow>(
+    `INSERT INTO closed_slots (coach_id, weekday, hour)
+     VALUES ($1, $2, $3)
+     ON CONFLICT (coach_id, weekday, hour) DO UPDATE SET coach_id = EXCLUDED.coach_id
+     RETURNING *`,
+    [coachId, weekday, hour],
+  );
+  return result.rows[0];
+}
+
+export async function removeClosedSlot(id: number): Promise<void> {
+  await query(`DELETE FROM closed_slots WHERE id = $1`, [id]);
 }
 
 /** "고정 회원 시간표"에서 배지를 다른 칸으로 드래그해 놓았을 때, 같은 배정을
