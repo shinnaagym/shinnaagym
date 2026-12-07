@@ -134,7 +134,7 @@ const SEED_HOLIDAYS_2027: Array<[string, string]> = [
 // 무거운 CREATE/ALTER 블록 전체는 건너뛴다. 아래 마이그레이션 내용을 바꿀
 // 때는(컬럼/인덱스 추가 등) 반드시 이 숫자를 올려야 다음 콜드 스타트에서
 // 실제로 적용된다.
-const SCHEMA_VERSION = 57;
+const SCHEMA_VERSION = 58;
 
 function runFullMigration(): Promise<void> {
   return getPool()
@@ -1100,6 +1100,10 @@ function runFullMigration(): Promise<void> {
               memo TEXT NOT NULL DEFAULT '',
               created_at TIMESTAMPTZ NOT NULL DEFAULT now()
             );
+            -- 비밀번호 없이 링크만으로 들어오는 방식. member_id가 있는 초대는 새
+            -- 가입이 아니라 "그 구성원으로 바로 로그인"하는 1회용 로그인 링크다
+            -- (새 기기에서 들어오거나 쿠키가 지워졌을 때).
+            ALTER TABLE wedding_invites ADD COLUMN IF NOT EXISTS member_id INTEGER REFERENCES wedding_members(id) ON DELETE CASCADE;
             `,
           ),
           getPool().query(

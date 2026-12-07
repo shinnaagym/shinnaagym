@@ -7,7 +7,8 @@ import { query } from "../db";
 import type { WeddingMember } from "./types";
 
 export const WEDDING_SESSION_COOKIE = "wedding_session";
-const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30일(휴대폰에서 매번 로그인하지 않도록)
+// 링크로 한 번 들어오면 비밀번호 없이 계속 쓰도록 브라우저가 허용하는 최대치(400일)로 둔다.
+const SESSION_TTL_MS = 400 * 24 * 60 * 60 * 1000;
 
 function secret(): string {
   return process.env.ADMIN_SESSION_SECRET || "dev-only-insecure-secret-change-me";
@@ -23,7 +24,9 @@ function safeEqual(a: string, b: string): boolean {
   return ba.length === bb.length && timingSafeEqual(ba, bb);
 }
 
+/** 비밀번호를 정하지 않은 구성원은 빈 문자열로 저장한다(이름+비밀번호 로그인 불가, 링크로만 입장). */
 export function hashPassword(password: string): string {
+  if (!password) return "";
   const salt = randomBytes(16).toString("hex");
   const hash = scryptSync(password, salt, 64).toString("hex");
   return `scrypt$${salt}$${hash}`;

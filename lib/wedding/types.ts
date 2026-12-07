@@ -83,6 +83,7 @@ export interface WeddingBudgetItem {
 
 export interface WeddingInvite {
   token: string;
+  memberName: string | null; // 있으면 그 사람의 로그인 링크, 없으면 새 가입 초대
   expiresAt: string;
   createdAt: string;
 }
