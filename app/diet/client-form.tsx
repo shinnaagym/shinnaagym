@@ -235,14 +235,14 @@ export function ClientForm({ initial, clientId }: { initial: DietProfile; client
               </p>
               <div className="mt-3 grid grid-cols-3 gap-2 text-center text-sm">
                 <div className="rounded-lg bg-white/10 py-2">
-                  <p className="text-white/60 text-xs">단백질</p>
-                  <p className="font-semibold">{targets.proteinG}g</p>
-                  <p className="text-[11px] text-white/60">{pct?.protein}%</p>
-                </div>
-                <div className="rounded-lg bg-white/10 py-2">
                   <p className="text-white/60 text-xs">탄수화물</p>
                   <p className="font-semibold">{targets.carbG}g</p>
                   <p className="text-[11px] text-white/60">{pct?.carb}%</p>
+                </div>
+                <div className="rounded-lg bg-white/10 py-2">
+                  <p className="text-white/60 text-xs">단백질</p>
+                  <p className="font-semibold">{targets.proteinG}g</p>
+                  <p className="text-[11px] text-white/60">{pct?.protein}%</p>
                 </div>
                 <div className="rounded-lg bg-white/10 py-2">
                   <p className="text-white/60 text-xs">지방</p>
@@ -261,7 +261,7 @@ export function ClientForm({ initial, clientId }: { initial: DietProfile; client
               </p>
             </>
           ) : (
-            <p className="mt-2 text-sm text-white/80">{missing.join(", ")}을(를) 입력하면 바로 계산돼요.</p>
+            <p className="mt-2 text-sm text-white/80">{missing.join(", ")}을(를) 확인해주세요. 올바르게 입력하면 바로 계산돼요.</p>
           )}
         </div>
         {targets && targets.warnings.length > 0 && (

@@ -42,9 +42,13 @@ export function calcExerciseKcalPerDay(p: Pick<DietProfile, "weightKg" | "exerci
 
 export function missingRequiredFields(p: DietProfile): string[] {
   const missing: string[] = [];
-  if (!p.age) missing.push("나이");
-  if (!p.heightCm) missing.push("키");
-  if (!p.weightKg) missing.push("체중");
+  // 단위를 잘못 넣으면(키를 m로, 체중을 g로 등) 칼로리가 1만 kcal처럼 터무니없이
+  // 나오므로, 사람 범위를 벗어난 값은 "확인 필요"로 보고 계산하지 않는다.
+  const bad = (v: number | null, min: number, max: number) => v == null || v < min || v > max;
+  if (bad(p.age, 10, 100)) missing.push("나이(10~100세)");
+  if (bad(p.heightCm, 100, 230)) missing.push("키(100~230cm)");
+  if (bad(p.weightKg, 25, 250)) missing.push("체중(25~250kg)");
+  if (p.bodyFatPct != null && bad(p.bodyFatPct, 3, 60)) missing.push("체지방률(3~60%)");
   if (p.meals.length === 0) missing.push("식사 시간");
   return missing;
 }
