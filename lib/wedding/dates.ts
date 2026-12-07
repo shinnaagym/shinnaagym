@@ -162,3 +162,41 @@ export function expandEvents(events: WeddingEvent[], rangeStart: string, rangeEn
       (a.event.startTime ?? "").localeCompare(b.event.startTime ?? ""),
   );
 }
+
+/** 매년 반복 날짜의 특정 연도 발생일. 2/29는 평년엔 2/28로. */
+export function occurrenceInYear(date: string, year: string): string {
+  const [, m, d] = date.split("-").map(Number);
+  const mm = String(m).padStart(2, "0");
+  return toKey(Number(year), m, Math.min(d, daysInMonth(`${year}-${mm}`)));
+}
+
+export interface Anniversary {
+  title: string;
+  date: string;
+  emoji: string;
+  kind: "days" | "years";
+}
+
+/**
+ * 처음 만난 날 기준 기념일(100일 단위, N주년) 중 [from, to] 범위에 드는 것.
+ * 만난 날을 1일째로 세는 방식이라 100일 = 만난 날 + 99일(홈의 D+ 표기와 같은 기준).
+ */
+export function anniversaries(startDate: string, from: string, to: string): Anniversary[] {
+  const out: Anniversary[] = [];
+  const first = Math.max(1, Math.ceil((diffDays(startDate, from) + 1) / 100));
+  for (let n = first; ; n++) {
+    const date = addDays(startDate, n * 100 - 1);
+    if (date > to) break;
+    if (date >= from) {
+      out.push({ title: `${(n * 100).toLocaleString("ko-KR")}일`, date, emoji: n % 10 === 0 ? "🎉" : "💕", kind: "days" });
+    }
+  }
+  const startYear = Number(startDate.slice(0, 4));
+  for (let y = Math.max(startYear + 1, Number(from.slice(0, 4))); y <= Number(to.slice(0, 4)); y++) {
+    const date = occurrenceInYear(startDate, String(y));
+    if (date >= from && date <= to) {
+      out.push({ title: `${y - startYear}주년`, date, emoji: "💍", kind: "years" });
+    }
+  }
+  return out.sort((a, b) => a.date.localeCompare(b.date));
+}

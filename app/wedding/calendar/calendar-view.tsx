@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import {
   addDays,
+  anniversaries,
   addMonths,
   daysInMonth,
   expandEvents,
@@ -43,6 +44,7 @@ interface Props {
   events: WeddingEvent[];
   ddays: WeddingDday[];
   weddingDate: string | null;
+  startDate: string | null;
   today: string;
   month: string;
 }
@@ -56,7 +58,7 @@ function plusHour(t: string): string {
   return `${String(Math.min(23, h + 1)).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
 }
 
-export function CalendarView({ me, members, events, ddays, weddingDate, today, month }: Props) {
+export function CalendarView({ me, members, events, ddays, weddingDate, startDate, today, month }: Props) {
   const [selected, setSelected] = useState(today.startsWith(month) ? today : `${month}-01`);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [filter, setFilter] = useState<"all" | number | null>("all");
@@ -78,12 +80,13 @@ export function CalendarView({ me, members, events, ddays, weddingDate, today, m
     const map = new Map<string, string[]>();
     const add = (k: string, label: string) => map.set(k, [...(map.get(k) ?? []), label]);
     if (weddingDate) add(weddingDate, "💒 결혼식");
+    if (startDate) for (const a of anniversaries(startDate, gridStart, gridEnd)) add(a.date, `${a.emoji} ${a.title}`);
     for (const d of ddays) {
       const k = d.yearly ? nextYearlyOccurrence(d.date, gridStart) : d.date;
       if (k >= gridStart && k <= gridEnd) add(k, `${d.emoji} ${d.title}`);
     }
     return map;
-  }, [ddays, weddingDate, gridStart, gridEnd]);
+  }, [ddays, weddingDate, startDate, gridStart, gridEnd]);
 
   const dayItems = occurrences.filter((o) => o.start <= selected && o.end >= selected);
 

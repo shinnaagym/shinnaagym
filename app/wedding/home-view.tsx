@@ -7,7 +7,9 @@ import {
   formatDotDate,
   formatLongDate,
   formatTime,
+  anniversaries,
   nextYearlyOccurrence,
+  occurrenceInYear,
   weekdayLabel,
   type EventOccurrence,
 } from "@/lib/wedding/dates";
@@ -45,9 +47,49 @@ export function HomeView({ me, members, today, settings, ddays, upcoming }: Prop
   const [draft, setDraft] = useState<Draft | null>(null);
   const { busy, error, setError, run } = useMutate();
 
-  const cards = ddays
-    .map((d) => ({ ...d, target: d.yearly ? nextYearlyOccurrence(d.date, today) : d.date }))
-    .sort((a, b) => Number(b.pinned) - Number(a.pinned) || a.target.localeCompare(b.target));
+  const thisYear = today.slice(0, 4);
+  const [year, setYear] = useState(thisYear);
+
+  // 홈에는 고른 해(기본: 올해)에 해당하는 디데이만 보여준다. 고정(📌)한 건 해와 상관없이 늘 위에.
+  type Card = (WeddingDday & { target: string; auto?: false }) | {
+    id: string;
+    title: string;
+    emoji: string;
+    color: string;
+    pinned: false;
+    target: string;
+    auto: true;
+  };
+  const pinned: Card[] = ddays
+    .filter((d) => d.pinned)
+    .map((d) => ({ ...d, target: d.yearly ? nextYearlyOccurrence(d.date, today) : d.date }));
+  const inYear: Card[] = [
+    ...(settings.startDate
+      ? anniversaries(settings.startDate, `${year}-01-01`, `${year}-12-31`).map((a) => ({
+          id: `auto-${a.date}`,
+          title: a.title,
+          emoji: a.emoji,
+          color: a.kind === "years" ? "#ffb547" : "#f6a5b9",
+          pinned: false as const,
+          target: a.date,
+          auto: true as const,
+        }))
+      : []),
+    ...ddays
+      .filter((d) => !d.pinned)
+      .map((d) => ({ ...d, target: d.yearly ? occurrenceInYear(d.date, year) : d.date }))
+      .filter((d) => d.target.startsWith(year)),
+  ].sort((a, b) => a.target.localeCompare(b.target));
+  const upcomingCount = inYear.filter((c) => c.target >= today).length;
+  // 올해를 볼 때는 지난 디데이를 접어두고 다가오는 것만 먼저 보여준다.
+  const [showPast, setShowPast] = useState(false);
+  const pastInYear = year === thisYear ? inYear.filter((c) => c.target < today) : [];
+  const visible = year === thisYear && !showPast ? inYear.filter((c) => c.target >= today) : inYear;
+
+  function openEdit(d: WeddingDday) {
+    setError("");
+    setDraft({ id: d.id, title: d.title, date: d.date, emoji: d.emoji, color: d.color, pinned: d.pinned, yearly: d.yearly });
+  }
 
   async function save() {
     if (!draft) return;
@@ -94,33 +136,52 @@ export function HomeView({ me, members, today, settings, ddays, upcoming }: Prop
           </Link>
         )}
 
-        {cards.length > 0 && <div className="!my-4 h-px bg-[#f0f0f0]" />}
-        {cards.map((d) => (
-          <div key={d.id} className="rounded-3xl px-6 py-5" style={{ background: `${d.color}2b` }}>
-            <div className="flex items-start justify-between">
-              <div className="text-[30px] font-bold text-[#ff9f1c]">
-                {ddayLabel(d.target, today)} {d.pinned && <span className="text-xl">📌</span>}
-              </div>
+        <div className="!my-4 h-px bg-[#f0f0f0]" />
+        {pinned.map((d) => (
+          <DdayCard key={`p-${d.id}`} card={d} today={today} onEdit={() => !d.auto && openEdit(d)} />
+        ))}
+
+        <div className="flex items-center justify-between pt-1">
+          <div className="flex items-center gap-1">
+            <button type="button" aria-label="이전 해" onClick={() => setYear(String(Number(year) - 1))} className="px-2 text-2xl text-[#bbb]">
+              ‹
+            </button>
+            <h2 className="text-[18px] font-bold">{year}년 디데이</h2>
+            <button type="button" aria-label="다음 해" onClick={() => setYear(String(Number(year) + 1))} className="px-2 text-2xl text-[#bbb]">
+              ›
+            </button>
+          </div>
+          {year !== thisYear ? (
+            <button type="button" onClick={() => setYear(thisYear)} className="rounded-full bg-[#f3f4f6] px-3 py-1 text-[13px]">
+              올해
+            </button>
+          ) : (
+            <span className="text-[13px] text-[#999]">남은 디데이 {upcomingCount}개</span>
+          )}
+        </div>
+        {inYear.length === 0 ? (
+          <p className="rounded-2xl bg-[#f6f7f9] px-4 py-6 text-center text-[14px] text-[#999]">
+            {settings.startDate ? `${year}년에는 디데이가 없어요` : "마이 탭에서 처음 만난 날을 정하면 100일·주년이 자동으로 생겨요"}
+          </p>
+        ) : (
+          <>
+            {pastInYear.length > 0 && (
               <button
                 type="button"
-                aria-label={`${d.title} 수정`}
-                onClick={() => {
-                  setError("");
-                  setDraft({ ...d });
-                }}
-                className="px-1 py-2 text-2xl leading-none tracking-tighter text-[#333]"
+                onClick={() => setShowPast(!showPast)}
+                className="w-full rounded-2xl bg-[#f6f7f9] py-2.5 text-[13px] text-[#888]"
               >
-                •••
+                {showPast ? "지난 디데이 접기 ▲" : `지난 디데이 ${pastInYear.length}개 보기 ▼`}
               </button>
-            </div>
-            <div className="mt-2 flex items-center justify-between text-[16px]">
-              <span className="font-medium">
-                {d.emoji} {d.title}
-              </span>
-              <span className="text-[#999]">{formatDotDate(d.target)}</span>
-            </div>
-          </div>
-        ))}
+            )}
+            {visible.map((d) => (
+              <DdayCard key={String(d.id)} card={d} today={today} onEdit={() => !d.auto && openEdit(d)} />
+            ))}
+            {visible.length === 0 && (
+              <p className="rounded-2xl bg-[#f6f7f9] px-4 py-6 text-center text-[14px] text-[#999]">올해 남은 디데이가 없어요</p>
+            )}
+          </>
+        )}
       </div>
 
       <section className="px-5 pb-4 pt-8">
@@ -235,5 +296,47 @@ export function HomeView({ me, members, today, settings, ddays, upcoming }: Prop
         )}
       </Sheet>
     </>
+  );
+}
+
+function DdayCard({
+  card,
+  today,
+  onEdit,
+}: {
+  card: { title: string; emoji: string; color: string; pinned: boolean; target: string; auto?: boolean };
+  today: string;
+  onEdit: () => void;
+}) {
+  const past = card.target < today;
+  return (
+    <div
+      className={`rounded-3xl px-6 py-5 ${past ? "opacity-55" : ""}`}
+      style={{ background: past ? "#f4f5f7" : `${card.color}2b` }}
+    >
+      <div className="flex items-start justify-between">
+        <div className={`text-[30px] font-bold ${past ? "text-[#aaa]" : "text-[#ff9f1c]"}`}>
+          {ddayLabel(card.target, today)} {card.pinned && <span className="text-xl">📌</span>}
+        </div>
+        {card.auto ? (
+          <span className="mt-2 rounded-full bg-white/70 px-2.5 py-1 text-[11px] text-[#999]">자동</span>
+        ) : (
+          <button
+            type="button"
+            aria-label={`${card.title} 수정`}
+            onClick={onEdit}
+            className="px-1 py-2 text-2xl leading-none tracking-tighter text-[#333]"
+          >
+            •••
+          </button>
+        )}
+      </div>
+      <div className="mt-2 flex items-center justify-between text-[16px]">
+        <span className="font-medium">
+          {card.emoji} {card.title}
+        </span>
+        <span className="text-[#999]">{formatDotDate(card.target)}</span>
+      </div>
+    </div>
   );
 }

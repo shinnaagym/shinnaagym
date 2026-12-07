@@ -34,3 +34,16 @@ test("nextYearlyOccurrence", () => {
   assert.equal(nextYearlyOccurrence("1995-06-24", "2026-12-07"), "2027-06-24");
   assert.equal(nextYearlyOccurrence("1995-12-18", "2026-12-07"), "2026-12-18");
 });
+
+test("anniversaries count the first day as day 1 (100일 = +99일)", async () => {
+  const { anniversaries } = await import("./dates.ts");
+  const list = anniversaries("2025-11-07", "2026-01-01", "2026-12-31");
+  assert.deepEqual(
+    list.map((a) => `${a.title} ${a.date}`),
+    ["100일 2026-02-14", "200일 2026-05-25", "300일 2026-09-02", "1주년 2026-11-07", "400일 2026-12-11"],
+  );
+  const y2027 = anniversaries("2025-11-07", "2027-01-01", "2027-12-31").map((a) => a.title);
+  assert.deepEqual(y2027, ["500일", "600일", "700일", "2주년"]);
+  const first = anniversaries("2025-11-07", "2025-01-01", "2025-12-31");
+  assert.equal(first.length, 0);
+});
