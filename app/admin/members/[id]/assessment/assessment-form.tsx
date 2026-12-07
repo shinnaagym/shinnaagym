@@ -787,7 +787,11 @@ export function AssessmentForm({
         </div>
         <div className="flex gap-2">
           <Link
-            href={`/admin/members/${memberId}/intake`}
+            href={`/admin/members/${memberId}/intake?from=${encodeURIComponent(
+              isEditing
+                ? `/admin/members/${memberId}/assessment/${assessmentId}/edit`
+                : `/admin/members/${memberId}/assessment/new`,
+            )}`}
             className="rounded-full border border-line px-3 py-1.5 text-xs hover:bg-bone transition"
           >
             초진 문진표

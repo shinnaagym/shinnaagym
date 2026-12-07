@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   EXERCISE_PURPOSE_OPTIONS,
   VISIT_CHANNEL_OPTIONS,
@@ -271,6 +271,17 @@ export function IntakeForm({
   updatedAt?: string;
 }) {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  // 평가지 쪽에서 "초진 문진표" 버튼을 눌러 넘어온 경우, 그 돌아갈 주소를
+  // from 쿼리로 들고 온다 — 그래야 여기서 "평가지" 버튼을 눌렀을 때 평가지
+  // 목록이 아니라 작성/수정 중이던 바로 그 평가지로(임시저장된 내용 그대로)
+  // 돌아갈 수 있다. 다른 경로로(예: 회원 목록에서 바로) 들어온 경우엔 그런
+  // 맥락이 없으니 평가지 이력 목록으로 보낸다.
+  const fromParam = searchParams.get("from");
+  const assessmentHref =
+    fromParam && fromParam.startsWith(`/admin/members/${memberId}/assessment`)
+      ? fromParam
+      : `/admin/members/${memberId}/assessment`;
   const [form, setForm] = useState<IntakeFormState>(initialData ?? EMPTY_INTAKE_FORM_STATE);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -430,7 +441,7 @@ export function IntakeForm({
           )}
         </div>
         <Link
-          href={`/admin/members/${memberId}/assessment`}
+          href={assessmentHref}
           className="rounded-full border border-line px-3 py-1.5 text-xs hover:bg-bone transition"
         >
           평가지
