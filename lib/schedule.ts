@@ -1623,6 +1623,7 @@ export async function getCoachMonthlyReports(yearMonth: string): Promise<CoachMo
         `SELECT m.coach_id as coach_id, COUNT(*) as member_count
          FROM members m
          WHERE m.coach_id IS NOT NULL AND m.deleted_at IS NULL AND m.is_lead = false
+           AND m.status = 'active'
          GROUP BY m.coach_id`,
       ),
       // 재등록 = 그 달에 "최초 패키지가 아닌" 패키지를 구매한 건수 — 재등록
@@ -1741,9 +1742,9 @@ export async function getDashboardOverview(yearMonth: string): Promise<Dashboard
   const [totalMembers, revenue, sessionStats, firstPurchaseByMember, reRegistered, consultations] =
     await Promise.all([
       // 코치별 성과 표의 "담당 회원" 합계와 일치하도록, 상담 단계의 리드와
-      // 소프트 삭제된 회원은 제외하고 활성/비활성 구분 없이 전체를 센다.
+      // 소프트 삭제된 회원은 제외하고, 현재 활성화된(퇴원 처리되지 않은) 회원만 센다.
       query<{ count: string }>(
-        `SELECT COUNT(*) as count FROM members WHERE deleted_at IS NULL AND is_lead = false`,
+        `SELECT COUNT(*) as count FROM members WHERE deleted_at IS NULL AND is_lead = false AND status = 'active'`,
       ),
       query<{ payment_method: PaymentMethod; revenue: string }>(
         `SELECT payment_method, COALESCE(SUM(price), 0) as revenue FROM packages
