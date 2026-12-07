@@ -38,7 +38,7 @@ export function MyView({ me, members, invites, settings, origin }: Props) {
     const url = `${origin}/wedding/invite/${token}`;
     try {
       if (navigator.share) {
-        await navigator.share({ title: "우리의 결혼 준비 초대장 💌", url });
+        await navigator.share({ title: "종수진❤️ 초대장 💌", url });
         return;
       }
       await navigator.clipboard.writeText(url);
