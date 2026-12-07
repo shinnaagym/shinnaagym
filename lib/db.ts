@@ -134,7 +134,7 @@ const SEED_HOLIDAYS_2027: Array<[string, string]> = [
 // 무거운 CREATE/ALTER 블록 전체는 건너뛴다. 아래 마이그레이션 내용을 바꿀
 // 때는(컬럼/인덱스 추가 등) 반드시 이 숫자를 올려야 다음 콜드 스타트에서
 // 실제로 적용된다.
-const SCHEMA_VERSION = 61;
+const SCHEMA_VERSION = 62;
 
 function runFullMigration(): Promise<void> {
   return getPool()
@@ -1146,7 +1146,13 @@ function runFullMigration(): Promise<void> {
               WHERE a.coach_id = b.coach_id AND a.hour = b.hour AND a.id > b.id;
             ALTER TABLE closed_slots DROP CONSTRAINT IF EXISTS closed_slots_coach_id_weekday_hour_key;
             ALTER TABLE closed_slots DROP COLUMN IF EXISTS weekday;
+            ALTER TABLE closed_slots DROP CONSTRAINT IF EXISTS closed_slots_coach_id_hour_key;
             ALTER TABLE closed_slots ADD CONSTRAINT closed_slots_coach_id_hour_key UNIQUE (coach_id, hour);
+
+            -- 대기자 명단: 저녁 시간대처럼 자리가 없어 아직 등록(결제)하지 못한
+            -- 사람을 표시해둔다. 상담 단계(is_lead)와는 별개 플래그라, 결제로
+            -- 정식 등록되는 순간(addPackage) 자동으로 꺼진다.
+            ALTER TABLE members ADD COLUMN IF NOT EXISTS is_waitlisted BOOLEAN NOT NULL DEFAULT false;
             `,
           ),
           getPool().query(
@@ -1330,6 +1336,8 @@ export interface MemberRow {
   created_at: string;
   deleted_at: string | null;
   is_lead: boolean;
+  /** true면 "대기자 명단"에 표시된다. 결제로 정식 등록되면 자동으로 꺼진다. */
+  is_waitlisted: boolean;
   /** 2:1 PT를 함께 받는 짝 회원의 id. 항상 서로를 가리키도록 유지된다(setDuoPartner). */
   duo_partner_id: number | null;
 }

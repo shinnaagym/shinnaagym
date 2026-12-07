@@ -100,6 +100,8 @@ export default async function IntakeQuestionnairePage({
         memberName={member.name}
         initialData={initialData}
         updatedAt={intake ? formatDateTime(intake.updated_at) : undefined}
+        initialIsWaitlisted={member.is_waitlisted}
+        initialAvailableTimes={member.available_times}
       />
     </div>
   );

@@ -123,6 +123,7 @@ export async function PATCH(
         improvementDirection?: unknown;
         consultationNote?: unknown;
         status?: unknown;
+        isWaitlisted?: unknown;
       }
     | null;
   if (!body) {
@@ -157,6 +158,7 @@ export async function PATCH(
     body.status === "active" || body.status === "inactive"
       ? (body.status as MemberStatus)
       : undefined;
+  const isWaitlisted = typeof body.isWaitlisted === "boolean" ? body.isWaitlisted : undefined;
 
   const before = await getMemberById(idNum);
   if (!before) {
@@ -176,6 +178,7 @@ export async function PATCH(
     improvementDirection,
     consultationNote,
     status,
+    isWaitlisted,
   });
 
   const prevValues: Record<string, unknown> = {};
@@ -194,6 +197,7 @@ export async function PATCH(
   if (improvementDirection !== undefined) prevValues.improvement_direction = before.improvement_direction;
   if (consultationNote !== undefined) prevValues.consultation_note = before.consultation_note;
   if (status !== undefined) prevValues.status = before.status;
+  if (isWaitlisted !== undefined) prevValues.is_waitlisted = before.is_waitlisted;
 
   if (Object.keys(prevValues).length > 0) {
     await recordUndo(`${before.name} 회원 정보 수정`, [

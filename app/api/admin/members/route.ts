@@ -149,6 +149,7 @@ export async function POST(req: NextRequest) {
       availableTimes,
       availableSlots,
       isLead: false,
+      isWaitlisted: false,
     });
     member = (await getMemberById(existingMember.id))!;
     // 이미 있던 회원을 되돌릴 때는 삭제하지 않고 수정 전 값으로만 복원한다.
@@ -165,6 +166,7 @@ export async function POST(req: NextRequest) {
         available_times: existingMember.available_times,
         available_slots: existingMember.available_slots,
         is_lead: existingMember.is_lead,
+        is_waitlisted: existingMember.is_waitlisted,
       },
     });
   } else {

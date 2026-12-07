@@ -16,6 +16,7 @@ import {
   PAIN_CHARACTERISTIC_OPTIONS,
 } from "@/lib/intake-questionnaire";
 import { NRS_PAIN_OPTIONS } from "@/lib/assessment-movements";
+import { WaitlistToggle } from "./waitlist-toggle";
 import {
   ODI_ITEMS,
   NDI_ITEMS,
@@ -264,11 +265,15 @@ export function IntakeForm({
   memberName,
   initialData,
   updatedAt,
+  initialIsWaitlisted,
+  initialAvailableTimes,
 }: {
   memberId: number;
   memberName: string;
   initialData?: IntakeFormState;
   updatedAt?: string;
+  initialIsWaitlisted: boolean;
+  initialAvailableTimes: string;
 }) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -463,6 +468,12 @@ export function IntakeForm({
         <p className="text-xs text-ink/40 mb-1">회원 이름</p>
         <p className="font-medium">{memberName}</p>
       </div>
+
+      <WaitlistToggle
+        memberId={memberId}
+        initialWaitlisted={initialIsWaitlisted}
+        initialAvailableTimes={initialAvailableTimes}
+      />
 
       <SectionCard title="기본정보">
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-4">

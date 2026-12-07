@@ -8,6 +8,7 @@ import type {
   CoachRow,
   ContractRow,
   FixedSlotType,
+  MemberRow,
   MemberStatus,
   PackageRow,
   PaymentMethod,
@@ -20,6 +21,7 @@ import type { CoachColorStyle } from "@/lib/constants";
 import { VISIT_CHANNEL_OPTIONS } from "@/lib/intake-questionnaire";
 import { ContractDocument } from "@/app/components/ContractDocument";
 import { SignaturePad } from "@/app/components/SignaturePad";
+import { WaitlistSection } from "./waitlist-section";
 
 function formatDateTime(iso: string): string {
   const d = new Date(iso);
@@ -453,6 +455,7 @@ export function MembersView({
   coaches,
   initialFixedSlots,
   initialClosedSlots,
+  initialWaitlist,
   initialOpenId,
   initialShowContractView,
 }: {
@@ -460,12 +463,14 @@ export function MembersView({
   coaches: CoachRow[];
   initialFixedSlots: FixedSlotWithMember[];
   initialClosedSlots: ClosedSlotRow[];
+  initialWaitlist: MemberRow[];
   initialOpenId?: number | null;
   initialShowContractView?: boolean;
 }) {
   const members = initialMembers;
   const fixedSlots = initialFixedSlots;
   const closedSlots = initialClosedSlots;
+  const waitlist = initialWaitlist;
   const activeCoaches = useMemo(() => coaches.filter((c) => c.active), [coaches]);
   const [search, setSearch] = useState("");
   const [coachFilter, setCoachFilter] = useState<number | "all" | "unassigned">("all");
@@ -570,6 +575,8 @@ export function MembersView({
 
   return (
     <div>
+      <WaitlistSection entries={waitlist} onChanged={refresh} />
+
       <div className="flex items-center gap-3 flex-wrap mb-3 text-xs">
         <span className="rounded-full bg-ink/10 text-ink px-3 py-1 font-medium" title="전체 회원">
           총 {typeStats.total}명
