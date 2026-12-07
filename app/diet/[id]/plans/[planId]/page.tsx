@@ -5,6 +5,7 @@ import { getDietClient, getDietPlan } from "@/lib/diet/store";
 import { PrintButton } from "@/app/components/PrintButton";
 import { PlanView } from "../../../plan-view";
 import { DeletePlanButton } from "./delete-plan-button";
+import { PdfDownloadButton } from "../../../pdf-download-button";
 
 export default async function SavedDietPlanPage({
   params,
@@ -31,12 +32,18 @@ export default async function SavedDietPlanPage({
             {d.getFullYear()}.{d.getMonth() + 1}.{d.getDate()} 저장{saved.note ? ` · ${saved.note}` : ""}
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          <PdfDownloadButton
+            targetId="diet-plan-pdf"
+            fileName={`${client.name}_식단_${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}.pdf`}
+          />
           <PrintButton className="rounded-full border border-[#c9d6c4] bg-white px-4 py-1.5 text-sm hover:border-[#2f5d4a]" />
           <DeletePlanButton planId={planId} clientId={id} />
         </div>
       </div>
-      <PlanView plan={saved.plan} clientName={client.name} />
+      <div id="diet-plan-pdf">
+        <PlanView plan={saved.plan} clientName={client.name} />
+      </div>
     </div>
   );
 }

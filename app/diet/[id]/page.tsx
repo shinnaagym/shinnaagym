@@ -72,7 +72,7 @@ export default async function DietClientPage({ params }: { params: Promise<{ id:
                       <b>{formatDate(pl.createdAt)}</b>
                       {pl.note && <span className="ml-2 text-ink/60">{pl.note}</span>}
                     </span>
-                    <span className="shrink-0 text-xs text-ink/50">{pl.plan.targets.calories.toLocaleString()}kcal →</span>
+                    <span className="shrink-0 text-xs text-ink/50">{pl.plan.days.length}일 · {pl.plan.targets.calories.toLocaleString()}kcal →</span>
                   </Link>
                 </li>
               ))}

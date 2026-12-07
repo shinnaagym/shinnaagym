@@ -6,7 +6,7 @@ import { MacroSummary } from "./macro-summary";
 import type { DietPlan, PlanDay } from "@/lib/diet/types";
 
 /** 반복되는 날은 한 번만 보여준다(예: "1·3·5·7일차"). */
-function groupDays(days: PlanDay[]): { label: string; day: PlanDay }[] {
+function groupDays(days: PlanDay[]): { label: string; days: number[]; day: PlanDay }[] {
   const groups: { key: string; days: number[]; day: PlanDay }[] = [];
   for (const d of days) {
     const key = JSON.stringify(d.meals);
@@ -14,7 +14,7 @@ function groupDays(days: PlanDay[]): { label: string; day: PlanDay }[] {
     if (g) g.days.push(d.day);
     else groups.push({ key, days: [d.day], day: d });
   }
-  return groups.map((g) => ({ label: `${g.days.join("·")}일차`, day: g.day }));
+  return groups.map((g) => ({ label: `${g.days.join("·")}일차`, days: g.days, day: g.day }));
 }
 
 function diffLabel(actual: number, target: number): string {
@@ -27,17 +27,28 @@ function ratioLabel(carb: number, protein: number, fat: number): string {
   return `${p.carb}:${p.protein}:${p.fat}`;
 }
 
-export function PlanView({ plan, clientName }: { plan: DietPlan; clientName: string }) {
+export function PlanView({
+  plan,
+  clientName,
+  selectedDays,
+  onToggleDays,
+}: {
+  plan: DietPlan;
+  clientName: string;
+  /** 저장 전 미리보기에서만 — 저장할 일차 선택 상태와 토글 함수. */
+  selectedDays?: number[];
+  onToggleDays?: (days: number[]) => void;
+}) {
   const t = plan.targets;
   const groups = groupDays(plan.days);
 
   return (
     <div className="space-y-5">
-      <div className="rounded-2xl border border-[#dfe6dc] bg-white p-5 print:border-0 print:p-0">
+      <div data-pdf-block className="rounded-2xl border border-[#dfe6dc] bg-white p-5 print:border-0 print:p-0">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <p className="text-xs uppercase tracking-widest text-[#2f5d4a]">신나아짐 맞춤 식단</p>
-            <h2 className="text-xl font-semibold">{clientName} 회원님 7일 식단</h2>
+            <h2 className="text-xl font-semibold">{clientName} 회원님 {plan.days.length}일 식단</h2>
           </div>
         </div>
         <div className="mt-4">
@@ -57,12 +68,28 @@ export function PlanView({ plan, clientName }: { plan: DietPlan; clientName: str
         </ul>
       </div>
 
-      {groups.map(({ label, day }) => (
-        <section key={label} className="break-inside-avoid rounded-2xl border border-[#dfe6dc] bg-white print:rounded-none print:border-x-0">
+      {groups.map(({ label, days, day }) => {
+        const picked = !selectedDays || days.some((d) => selectedDays.includes(d));
+        return (
+        <section key={label} data-pdf-block className={`break-inside-avoid rounded-2xl border bg-white transition print:rounded-none print:border-x-0 ${picked ? "border-[#dfe6dc]" : "border-dashed border-[#dfe6dc] opacity-45"}`}>
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#eef2ec] px-5 py-3">
-            <h3 className="text-lg font-semibold">{label}</h3>
+            <div className="flex items-center gap-2">
+              <h3 className="text-lg font-semibold">{label}</h3>
+              {onToggleDays && (
+                <button
+                  type="button"
+                  onClick={() => onToggleDays(days)}
+                  aria-pressed={picked}
+                  className={`rounded-full border px-2.5 py-0.5 text-xs font-medium transition ${
+                    picked ? "border-[#2f5d4a] bg-[#2f5d4a] text-white" : "border-[#c9d6c4] bg-white text-ink/60"
+                  }`}
+                >
+                  {picked ? "✓ 저장" : "저장 안 함"}
+                </button>
+              )}
+            </div>
             <p className="text-sm text-ink/60">
-              합계 <b className="text-ink">{day.kcal.toLocaleString()}kcal</b> · 단 {day.protein}g · 탄 {day.carb}g · 지{" "}
+              합계 <b className="text-ink">{day.kcal.toLocaleString()}kcal</b> · 탄 {day.carb}g · 단 {day.protein}g · 지{" "}
               {day.fat}g{" "}
               <span className="text-xs text-ink/50">(탄:단:지 {ratioLabel(day.carb, day.protein, day.fat)})</span>
               <span className="ml-1 text-xs text-ink/40">({diffLabel(day.kcal, t.calories)})</span>
@@ -104,7 +131,8 @@ export function PlanView({ plan, clientName }: { plan: DietPlan; clientName: str
             ))}
           </div>
         </section>
-      ))}
+        );
+      })}
     </div>
   );
 }
