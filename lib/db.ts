@@ -134,7 +134,7 @@ const SEED_HOLIDAYS_2027: Array<[string, string]> = [
 // 무거운 CREATE/ALTER 블록 전체는 건너뛴다. 아래 마이그레이션 내용을 바꿀
 // 때는(컬럼/인덱스 추가 등) 반드시 이 숫자를 올려야 다음 콜드 스타트에서
 // 실제로 적용된다.
-const SCHEMA_VERSION = 59;
+const SCHEMA_VERSION = 60;
 
 function runFullMigration(): Promise<void> {
   return getPool()
@@ -1123,6 +1123,19 @@ function runFullMigration(): Promise<void> {
             UPDATE wedding_fixed_costs
               SET start_month = to_char(created_at AT TIME ZONE 'Asia/Seoul', 'YYYY-MM')
               WHERE start_month IS NULL;
+
+            -- 고정 회원 시간표에서 특정 코치가 특정 요일·시간에 수업을 할 수
+            -- 없음("마감")을 표시한다. 회원 배정(fixed_slots)과는 별개로 코치
+            -- 단위로만 기록해, 그 시간대에 아직 고정 배정된 회원이 없어도
+            -- "이 코치는 이 시간에 못 받는다"는 걸 미리 남겨둘 수 있게 한다.
+            CREATE TABLE IF NOT EXISTS closed_slots (
+              id SERIAL PRIMARY KEY,
+              coach_id INTEGER NOT NULL REFERENCES coaches(id) ON DELETE CASCADE,
+              weekday INTEGER NOT NULL,
+              hour INTEGER NOT NULL,
+              created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+              UNIQUE (coach_id, weekday, hour)
+            );
             `,
           ),
           getPool().query(
@@ -1337,6 +1350,16 @@ export interface FixedSlotRow {
   weekday: number;
   hour: number;
   slot_type: FixedSlotType;
+  created_at: string;
+}
+
+/** 특정 코치가 특정 요일·시간에 수업을 받을 수 없음을 표시하는 "마감" 마킹.
+    회원 배정과는 무관하게 코치 단위로 독립적으로 기록한다. */
+export interface ClosedSlotRow {
+  id: number;
+  coach_id: number;
+  weekday: number;
+  hour: number;
   created_at: string;
 }
 
