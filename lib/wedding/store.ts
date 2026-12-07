@@ -172,7 +172,7 @@ export async function getSettings(): Promise<WeddingSettings> {
   return {
     weddingDate: map.get("wedding_date") || null,
     startDate: map.get("start_date") || null,
-    title: map.get("title") || "우리의 결혼 준비",
+    title: map.get("title") || "종수진❤️",
   };
 }
 

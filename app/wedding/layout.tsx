@@ -2,11 +2,19 @@ import type { Metadata, Viewport } from "next";
 
 // 결혼 준비 공유 공간 — 예약 홈페이지·관리자 화면과 완전히 분리된, 초대받은
 // 사람만 들어올 수 있는 별도 사이트처럼 쓴다. 검색엔진 노출도 막는다.
+// 링크 미리보기(카톡 등)에 루트 레이아웃의 "신나아짐 예약 사이트" 제목이 따라오지 않도록
+// openGraph/twitter도 여기서 덮어쓴다. 미리보기 사진은 이 폴더의
+// opengraph-image.jpg / twitter-image.jpg(파일 규칙)가 자동으로 쓰인다.
+const TITLE = "종수진❤️";
+const DESCRIPTION = "종수진의 결혼 준비 · 캘린더 · 가계부";
+
 export const metadata: Metadata = {
-  title: "우리의 결혼 준비",
-  description: "초대받은 사람만 볼 수 있는 결혼 준비 공유 공간",
+  title: TITLE,
+  description: DESCRIPTION,
   robots: { index: false, follow: false },
-  appleWebApp: { capable: true, statusBarStyle: "default", title: "결혼 준비" },
+  openGraph: { title: TITLE, description: DESCRIPTION, type: "website", locale: "ko_KR", siteName: TITLE },
+  twitter: { card: "summary_large_image", title: TITLE, description: DESCRIPTION },
+  appleWebApp: { capable: true, statusBarStyle: "default", title: TITLE },
 };
 
 export const viewport: Viewport = {
