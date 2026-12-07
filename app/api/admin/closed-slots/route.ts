@@ -16,25 +16,16 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "인증이 필요합니다." }, { status: 401 });
   }
   const body = (await req.json().catch(() => null)) as
-    | { coachId?: unknown; weekday?: unknown; hour?: unknown }
+    | { coachId?: unknown; hour?: unknown }
     | null;
   const coachId = Number(body?.coachId);
-  const weekday = Number(body?.weekday);
   const hour = Number(body?.hour);
-  if (
-    !Number.isInteger(coachId) ||
-    !Number.isInteger(weekday) ||
-    weekday < 0 ||
-    weekday > 6 ||
-    !Number.isInteger(hour) ||
-    hour < 0 ||
-    hour > 23
-  ) {
+  if (!Number.isInteger(coachId) || !Number.isInteger(hour) || hour < 0 || hour > 23) {
     return NextResponse.json({ error: "잘못된 요청입니다." }, { status: 400 });
   }
 
   try {
-    const slot = await addClosedSlot(coachId, weekday, hour);
+    const slot = await addClosedSlot(coachId, hour);
     await recordUndo("마감 시간대 추가", [
       { op: "delete", table: "closed_slots", id: slot.id },
     ]);

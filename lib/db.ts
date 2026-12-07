@@ -134,7 +134,7 @@ const SEED_HOLIDAYS_2027: Array<[string, string]> = [
 // 무거운 CREATE/ALTER 블록 전체는 건너뛴다. 아래 마이그레이션 내용을 바꿀
 // 때는(컬럼/인덱스 추가 등) 반드시 이 숫자를 올려야 다음 콜드 스타트에서
 // 실제로 적용된다.
-const SCHEMA_VERSION = 60;
+const SCHEMA_VERSION = 61;
 
 function runFullMigration(): Promise<void> {
   return getPool()
@@ -1124,7 +1124,7 @@ function runFullMigration(): Promise<void> {
               SET start_month = to_char(created_at AT TIME ZONE 'Asia/Seoul', 'YYYY-MM')
               WHERE start_month IS NULL;
 
-            -- 고정 회원 시간표에서 특정 코치가 특정 요일·시간에 수업을 할 수
+            -- 고정 회원 시간표에서 특정 코치가 특정 시간에 수업을 할 수
             -- 없음("마감")을 표시한다. 회원 배정(fixed_slots)과는 별개로 코치
             -- 단위로만 기록해, 그 시간대에 아직 고정 배정된 회원이 없어도
             -- "이 코치는 이 시간에 못 받는다"는 걸 미리 남겨둘 수 있게 한다.
@@ -1136,6 +1136,17 @@ function runFullMigration(): Promise<void> {
               created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
               UNIQUE (coach_id, weekday, hour)
             );
+
+            -- "마감"은 요일별이 아니라 시간 단위 전체로 거는 게 실제 쓰임에 맞아
+            -- (예: 19시를 마감하면 월~토 19시가 전부 마감), weekday 칸을 없애고
+            -- 코치·시간 단위로 하나만 남게 바꾼다. 같은 코치가 여러 요일에 걸어둔
+            -- 중복 행은 가장 먼저 만들어진(id가 가장 작은) 것만 남기고 합친다.
+            DELETE FROM closed_slots a
+              USING closed_slots b
+              WHERE a.coach_id = b.coach_id AND a.hour = b.hour AND a.id > b.id;
+            ALTER TABLE closed_slots DROP CONSTRAINT IF EXISTS closed_slots_coach_id_weekday_hour_key;
+            ALTER TABLE closed_slots DROP COLUMN IF EXISTS weekday;
+            ALTER TABLE closed_slots ADD CONSTRAINT closed_slots_coach_id_hour_key UNIQUE (coach_id, hour);
             `,
           ),
           getPool().query(
@@ -1353,12 +1364,11 @@ export interface FixedSlotRow {
   created_at: string;
 }
 
-/** 특정 코치가 특정 요일·시간에 수업을 받을 수 없음을 표시하는 "마감" 마킹.
+/** 특정 코치가 특정 시간(모든 요일)에 수업을 받을 수 없음을 표시하는 "마감" 마킹.
     회원 배정과는 무관하게 코치 단위로 독립적으로 기록한다. */
 export interface ClosedSlotRow {
   id: number;
   coach_id: number;
-  weekday: number;
   hour: number;
   created_at: string;
 }

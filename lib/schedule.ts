@@ -627,22 +627,18 @@ export async function removeFixedSlot(id: number): Promise<void> {
 
 export async function listClosedSlots(): Promise<ClosedSlotRow[]> {
   const result = await query<ClosedSlotRow>(
-    `SELECT * FROM closed_slots ORDER BY weekday ASC, hour ASC`,
+    `SELECT * FROM closed_slots ORDER BY hour ASC`,
   );
   return result.rows;
 }
 
-export async function addClosedSlot(
-  coachId: number,
-  weekday: number,
-  hour: number,
-): Promise<ClosedSlotRow> {
+export async function addClosedSlot(coachId: number, hour: number): Promise<ClosedSlotRow> {
   const result = await query<ClosedSlotRow>(
-    `INSERT INTO closed_slots (coach_id, weekday, hour)
-     VALUES ($1, $2, $3)
-     ON CONFLICT (coach_id, weekday, hour) DO UPDATE SET coach_id = EXCLUDED.coach_id
+    `INSERT INTO closed_slots (coach_id, hour)
+     VALUES ($1, $2)
+     ON CONFLICT (coach_id, hour) DO UPDATE SET coach_id = EXCLUDED.coach_id
      RETURNING *`,
-    [coachId, weekday, hour],
+    [coachId, hour],
   );
   return result.rows[0];
 }
