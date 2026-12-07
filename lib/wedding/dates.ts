@@ -1,0 +1,164 @@
+// 결혼 준비 사이트용 날짜 유틸(순수 함수, 클라이언트에서도 사용).
+import type { RepeatRule, WeddingEvent } from "./types";
+
+const pad = (n: number) => String(n).padStart(2, "0");
+
+export function toKey(y: number, m: number, d: number): string {
+  return `${y}-${pad(m)}-${pad(d)}`;
+}
+
+function parse(key: string): Date {
+  const [y, m, d] = key.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d));
+}
+
+function fromDate(dt: Date): string {
+  return toKey(dt.getUTCFullYear(), dt.getUTCMonth() + 1, dt.getUTCDate());
+}
+
+export function addDays(key: string, days: number): string {
+  const dt = parse(key);
+  dt.setUTCDate(dt.getUTCDate() + days);
+  return fromDate(dt);
+}
+
+export function diffDays(from: string, to: string): number {
+  return Math.round((parse(to).getTime() - parse(from).getTime()) / 86_400_000);
+}
+
+export function addMonths(month: string, n: number): string {
+  const [y, m] = month.split("-").map(Number);
+  const total = y * 12 + (m - 1) + n;
+  return `${Math.floor(total / 12)}-${pad((total % 12) + 1)}`;
+}
+
+export function daysInMonth(month: string): number {
+  const [y, m] = month.split("-").map(Number);
+  return new Date(Date.UTC(y, m, 0)).getUTCDate();
+}
+
+export function weekday(key: string): number {
+  return parse(key).getUTCDay(); // 0=일
+}
+
+const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
+
+export function weekdayLabel(key: string): string {
+  return WEEKDAYS[weekday(key)];
+}
+
+export function isDateKey(v: unknown): v is string {
+  if (typeof v !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
+  const [y, m, d] = v.split("-").map(Number);
+  const dt = parse(v);
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
+}
+
+export function isMonthKey(v: unknown): v is string {
+  return typeof v === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(v);
+}
+
+export function isTime(v: unknown): v is string {
+  return typeof v === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
+}
+
+/** KST 기준 오늘 YYYY-MM-DD */
+export function todayKST(): string {
+  return fromDate(new Date(Date.now() + 9 * 3_600_000));
+}
+
+/** "2026년 12월 11일 (금)" */
+export function formatLongDate(key: string): string {
+  const [y, m, d] = key.split("-").map(Number);
+  return `${y}년 ${m}월 ${d}일 (${weekdayLabel(key)})`;
+}
+
+/** "2026. 12. 18." */
+export function formatDotDate(key: string): string {
+  const [y, m, d] = key.split("-").map(Number);
+  return `${y}. ${m}. ${d}.`;
+}
+
+/** "오전 10:00" */
+export function formatTime(t: string): string {
+  const [h, mi] = t.split(":").map(Number);
+  const period = h < 12 ? "오전" : "오후";
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  return `${period} ${h12}:${pad(mi)}`;
+}
+
+export function formatWon(n: number): string {
+  return `${Math.round(n).toLocaleString("ko-KR")}원`;
+}
+
+/** D-day 표기: 오늘이면 D-DAY, 지난 날은 D+n(시작한 날 기준 1일째부터 세는 기념일 방식이 아니라 단순 차이). */
+export function ddayLabel(target: string, today: string, countFromOne = false): string {
+  const diff = diffDays(today, target);
+  if (diff === 0) return countFromOne ? "D+1" : "D-DAY";
+  if (diff > 0) return `D-${diff}`;
+  return `D+${-diff + (countFromOne ? 1 : 0)}`;
+}
+
+/** 매년 반복되는 기념일(생일 등)의 다음 날짜. 2/29는 평년엔 2/28로. */
+export function nextYearlyOccurrence(date: string, today: string): string {
+  const [, m, d] = date.split("-").map(Number);
+  const year = Number(today.slice(0, 4));
+  for (const y of [year, year + 1]) {
+    const day = Math.min(d, daysInMonth(`${y}-${pad(m)}`));
+    const key = toKey(y, m, day);
+    if (key >= today) return key;
+  }
+  return date;
+}
+
+function occurrenceOn(startDate: string, repeat: RepeatRule, n: number): string | null {
+  if (repeat === "daily") return addDays(startDate, n);
+  if (repeat === "weekly") return addDays(startDate, n * 7);
+  const [y, m, d] = startDate.split("-").map(Number);
+  const month = addMonths(`${y}-${pad(m)}`, repeat === "monthly" ? n : n * 12);
+  // 31일 반복처럼 그 달에 없는 날은 건너뛴다(대부분의 캘린더 앱과 동일).
+  if (d > daysInMonth(month)) return null;
+  return `${month}-${pad(d)}`;
+}
+
+export interface EventOccurrence {
+  event: WeddingEvent;
+  start: string;
+  end: string;
+}
+
+/** [rangeStart, rangeEnd] 범위(포함)와 겹치는 일정 발생 목록. 반복 일정은 펼친다. */
+export function expandEvents(events: WeddingEvent[], rangeStart: string, rangeEnd: string): EventOccurrence[] {
+  const out: EventOccurrence[] = [];
+  for (const ev of events) {
+    const span = Math.max(0, diffDays(ev.startDate, ev.endDate));
+    if (ev.repeat === "none") {
+      if (ev.startDate <= rangeEnd && ev.endDate >= rangeStart) {
+        out.push({ event: ev, start: ev.startDate, end: ev.endDate });
+      }
+      continue;
+    }
+    // 범위 시작 근처부터 탐색해 반복 횟수를 줄인다.
+    let n = 0;
+    const gap = diffDays(ev.startDate, rangeStart) - span;
+    if (gap > 0) {
+      if (ev.repeat === "daily") n = gap;
+      else if (ev.repeat === "weekly") n = Math.floor(gap / 7);
+      else if (ev.repeat === "monthly") n = Math.max(0, Math.floor(gap / 31) - 1);
+      else n = Math.max(0, Math.floor(gap / 366) - 1);
+    }
+    for (let guard = 0; guard < 500; guard++, n++) {
+      const start = occurrenceOn(ev.startDate, ev.repeat, n);
+      if (start === null) continue;
+      if (start > rangeEnd) break;
+      const end = addDays(start, span);
+      if (end >= rangeStart) out.push({ event: ev, start, end });
+    }
+  }
+  return out.sort(
+    (a, b) =>
+      a.start.localeCompare(b.start) ||
+      Number(b.event.allDay) - Number(a.event.allDay) ||
+      (a.event.startTime ?? "").localeCompare(b.event.startTime ?? ""),
+  );
+}

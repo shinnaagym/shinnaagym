@@ -1,0 +1,135 @@
+// 결혼 준비 공유 사이트(/wedding) 공용 타입 — 클라이언트/서버 양쪽에서 쓴다.
+
+export interface WeddingMember {
+  id: number;
+  name: string;
+  color: string;
+  isOwner: boolean;
+}
+
+export type RepeatRule = "none" | "daily" | "weekly" | "monthly" | "yearly";
+
+export const REPEAT_LABELS: Record<RepeatRule, string> = {
+  none: "반복 없음",
+  daily: "매일",
+  weekly: "매주",
+  monthly: "매월",
+  yearly: "매년",
+};
+
+/** ownerId가 null이면 "우리"(공동) 일정/지출이다. */
+export interface WeddingEvent {
+  id: number;
+  title: string;
+  ownerId: number | null;
+  allDay: boolean;
+  startDate: string; // YYYY-MM-DD
+  startTime: string | null; // HH:MM
+  endDate: string;
+  endTime: string | null;
+  repeat: RepeatRule;
+  color: string | null;
+  memo: string;
+}
+
+export interface WeddingDday {
+  id: number;
+  title: string;
+  date: string;
+  emoji: string;
+  color: string;
+  pinned: boolean;
+  yearly: boolean;
+}
+
+export interface WeddingIncome {
+  id: number;
+  memberId: number;
+  month: string; // YYYY-MM
+  label: string;
+  amount: number;
+}
+
+export interface WeddingFixedCost {
+  id: number;
+  ownerId: number | null;
+  name: string;
+  category: string;
+  amount: number;
+  payDay: number | null;
+  active: boolean;
+  memo: string;
+}
+
+export interface WeddingExpense {
+  id: number;
+  spentOn: string; // YYYY-MM-DD
+  ownerId: number | null;
+  category: string;
+  amount: number;
+  memo: string;
+}
+
+export interface WeddingBudgetItem {
+  id: number;
+  category: string;
+  item: string;
+  budget: number;
+  actual: number;
+  paid: boolean;
+  dueDate: string | null;
+  memo: string;
+}
+
+export interface WeddingInvite {
+  token: string;
+  expiresAt: string;
+  createdAt: string;
+}
+
+export interface WeddingSettings {
+  weddingDate: string | null;
+  startDate: string | null; // 처음 만난 날(D+)
+  title: string;
+}
+
+export const EXPENSE_CATEGORIES = [
+  "식비",
+  "카페·간식",
+  "데이트",
+  "교통",
+  "쇼핑",
+  "생활",
+  "의료",
+  "경조사",
+  "결혼준비",
+  "기타",
+];
+
+export const FIXED_CATEGORIES = [
+  "주거",
+  "통신",
+  "보험",
+  "구독",
+  "교통",
+  "대출",
+  "적금·저축",
+  "용돈",
+  "기타",
+];
+
+export const BUDGET_CATEGORIES = [
+  "예식장",
+  "스드메",
+  "예물·예단",
+  "신혼여행",
+  "신혼집",
+  "혼수·가전",
+  "청첩장·답례",
+  "한복·예복",
+  "기타",
+];
+
+export const MEMBER_COLORS = ["#7cc8f2", "#f6a5b9", "#9bd6a4", "#c6a8f0", "#f5c77a"];
+export const US_COLOR = "#ffb547";
+export const EVENT_COLORS = ["#ffb547", "#7cc8f2", "#f6a5b9", "#9bd6a4", "#c6a8f0", "#f28b6b", "#a0a8b5"];
