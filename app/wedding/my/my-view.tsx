@@ -86,6 +86,22 @@ export function MyView({ me, members, invites, settings, origin }: Props) {
                   {m.id === me.id && <span className="text-[12px] text-[#999]">(나)</span>}
                   {m.isOwner && <span className="rounded-full bg-[#fff1dc] px-2 py-0.5 text-[11px] text-[#c27b17]">개설자</span>}
                 </span>
+                <span className="flex shrink-0 items-center gap-3">
+                {(me.isOwner || m.id === me.id) && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    className="text-[13px] font-semibold text-[#ff9f1c]"
+                    onClick={() =>
+                      run(async () => {
+                        const { token } = await api<{ token: string }>("POST", "/api/wedding/invites", { memberId: m.id });
+                        await copy(token);
+                      })
+                    }
+                  >
+                    🔑 로그인 링크
+                  </button>
+                )}
                 {me.isOwner && m.id !== me.id && (
                   <button
                     type="button"
@@ -99,13 +115,19 @@ export function MyView({ me, members, invites, settings, origin }: Props) {
                     내보내기
                   </button>
                 )}
+                </span>
               </li>
             ))}
           </ul>
 
           <div className="mt-4 rounded-2xl border border-dashed border-[#ffc466] bg-white p-4">
             <p className="text-[14px] leading-relaxed text-[#666]">
-              초대 링크를 받은 사람만 가입할 수 있어요. 링크는 <b>한 번만</b> 쓸 수 있고 7일 뒤 만료돼요.
+              초대 링크를 받은 사람만 가입할 수 있어요. 링크로 한 번 들어오면 그 기기에서는 <b>비밀번호 없이</b> 계속
+              들어와요. 링크는 한 번만 쓸 수 있고 7일 뒤 만료돼요.
+              <br />
+              <span className="text-[13px] text-[#999]">
+                새 휴대폰·PC에서 들어가야 할 땐 이름 옆 <b>🔑 로그인 링크</b>를 보내면 바로 들어와요.
+              </span>
             </p>
             <button
               type="button"
@@ -124,6 +146,7 @@ export function MyView({ me, members, invites, settings, origin }: Props) {
               <ul className="mt-3 space-y-2">
                 {invites.map((i) => (
                   <li key={i.token} className="flex items-center gap-2 text-[13px]">
+                    <span className="shrink-0 text-[12px] text-[#999]">{i.memberName ? `🔑 ${i.memberName}` : "💌 초대"}</span>
                     <code className="min-w-0 flex-1 truncate rounded-lg bg-[#f3f4f6] px-2 py-1.5 text-[#666]">
                       {origin}/wedding/invite/{i.token}
                     </code>
@@ -160,7 +183,7 @@ export function MyView({ me, members, invites, settings, origin }: Props) {
               />
             ))}
           </div>
-          <label className="mb-1 mt-3 block text-[13px] text-[#888]">새 비밀번호 (바꿀 때만)</label>
+          <label className="mb-1 mt-3 block text-[13px] text-[#888]">비밀번호 (선택 · 정해두면 이름+비밀번호로도 로그인)</label>
           <input
             type="password"
             autoComplete="new-password"

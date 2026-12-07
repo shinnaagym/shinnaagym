@@ -94,42 +94,62 @@ export async function removeMember(id: number): Promise<void> {
 
 // ── 초대 ──────────────────────────────────────────────────────────────────
 
-export async function createInvite(createdBy: number): Promise<string> {
+/** memberId를 주면 새 가입 링크가 아니라 그 구성원으로 바로 들어오는 로그인 링크가 된다. */
+export async function createInvite(createdBy: number, memberId: number | null = null): Promise<string> {
   const token = randomBytes(18).toString("base64url");
   await query(
-    `INSERT INTO wedding_invites (token, created_by, expires_at) VALUES ($1, $2, now() + interval '7 days')`,
-    [token, createdBy],
+    `INSERT INTO wedding_invites (token, created_by, member_id, expires_at) VALUES ($1, $2, $3, now() + interval '7 days')`,
+    [token, createdBy, memberId],
   );
   return token;
 }
 
 export async function listOpenInvites(): Promise<WeddingInvite[]> {
-  const { rows } = await query<{ token: string; expires_at: Date; created_at: Date }>(
-    `SELECT token, expires_at, created_at FROM wedding_invites
-     WHERE used_at IS NULL AND expires_at > now() ORDER BY created_at DESC`,
+  const { rows } = await query<{ token: string; expires_at: Date; created_at: Date; member_name: string | null }>(
+    `SELECT i.token, i.expires_at, i.created_at, m.name AS member_name FROM wedding_invites i
+     LEFT JOIN wedding_members m ON m.id = i.member_id
+     WHERE i.used_at IS NULL AND i.expires_at > now() ORDER BY i.created_at DESC`,
   );
   return rows.map((r) => ({
     token: r.token,
+    memberName: r.member_name,
     expiresAt: new Date(r.expires_at).toISOString(),
     createdAt: new Date(r.created_at).toISOString(),
   }));
 }
 
-export async function isInviteValid(token: string): Promise<boolean> {
-  const { rows } = await query(
-    `SELECT 1 FROM wedding_invites WHERE token = $1 AND used_at IS NULL AND expires_at > now()`,
+/** 유효한 링크면 종류를 돌려준다: 새 가입(member null) 또는 특정 구성원 로그인 링크. */
+export async function getOpenInvite(token: string): Promise<{ member: { id: number; name: string } | null } | null> {
+  const { rows } = await query<{ member_id: number | null; member_name: string | null }>(
+    `SELECT i.member_id, m.name AS member_name FROM wedding_invites i
+     LEFT JOIN wedding_members m ON m.id = i.member_id
+     WHERE i.token = $1 AND i.used_at IS NULL AND i.expires_at > now()`,
     [token],
   );
-  return rows.length > 0;
+  if (!rows[0]) return null;
+  const r = rows[0];
+  return { member: r.member_id && r.member_name ? { id: r.member_id, name: r.member_name } : null };
 }
 
-/** 초대를 원자적으로 사용 처리한다. 이미 쓰였거나 만료면 false. */
+/** 가입용 초대를 원자적으로 사용 처리한다. 이미 쓰였거나 만료면 false. */
 export async function claimInvite(token: string): Promise<boolean> {
   const { rowCount } = await query(
-    `UPDATE wedding_invites SET used_at = now() WHERE token = $1 AND used_at IS NULL AND expires_at > now()`,
+    `UPDATE wedding_invites SET used_at = now()
+     WHERE token = $1 AND member_id IS NULL AND used_at IS NULL AND expires_at > now()`,
     [token],
   );
   return (rowCount ?? 0) > 0;
+}
+
+/** 로그인 링크를 사용 처리하고 대상 구성원 id를 돌려준다. */
+export async function claimLoginLink(token: string): Promise<number | null> {
+  const { rows } = await query<{ member_id: number }>(
+    `UPDATE wedding_invites SET used_at = now(), used_by = member_id
+     WHERE token = $1 AND member_id IS NOT NULL AND used_at IS NULL AND expires_at > now()
+     RETURNING member_id`,
+    [token],
+  );
+  return rows[0]?.member_id ?? null;
 }
 
 export async function markInviteUsedBy(token: string, memberId: number): Promise<void> {
