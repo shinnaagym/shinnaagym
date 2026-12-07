@@ -345,12 +345,14 @@ export interface MemberInput {
   consultationNote?: string;
   /** true면 결제 전 상담 단계로만 만들어, 회원 관리 목록에는 보이지 않는다. */
   isLead?: boolean;
+  /** true면 "대기자 명단"에 표시된다 — 결제로 정식 등록되는 순간 자동으로 꺼진다. */
+  isWaitlisted?: boolean;
 }
 
 export async function createMember(input: MemberInput): Promise<MemberRow> {
   const result = await query<MemberRow>(
-    `INSERT INTO members (name, phone, coach_id, notes, referrer, available_times, available_slots, token, is_lead)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING *`,
+    `INSERT INTO members (name, phone, coach_id, notes, referrer, available_times, available_slots, token, is_lead, is_waitlisted)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING *`,
     [
       input.name,
       input.phone,
@@ -361,6 +363,7 @@ export async function createMember(input: MemberInput): Promise<MemberRow> {
       input.availableSlots ?? [],
       generateMemberToken(),
       input.isLead ?? false,
+      input.isWaitlisted ?? false,
     ],
   );
   return result.rows[0];
@@ -414,6 +417,10 @@ export async function updateMember(
   if (input.isLead !== undefined) {
     fields.push(`is_lead = $${++i}`);
     values.push(input.isLead);
+  }
+  if (input.isWaitlisted !== undefined) {
+    fields.push(`is_waitlisted = $${++i}`);
+    values.push(input.isWaitlisted);
   }
   if (input.improvementDirection !== undefined) {
     fields.push(`improvement_direction = $${++i}`);
@@ -758,6 +765,16 @@ export async function getMemberById(id: number): Promise<MemberRow | null> {
   return result.rows[0] ?? null;
 }
 
+/** 대기자 명단 — 자리가 없어 아직 등록(결제)하지 못한 사람들. 등록이 되면
+    addPackage()에서 자동으로 is_waitlisted가 꺼지므로 여기 보이는 사람은 항상
+    "아직 대기 중"이다. */
+export async function listWaitlistedMembers(): Promise<MemberRow[]> {
+  const result = await query<MemberRow>(
+    `SELECT * FROM members WHERE is_waitlisted = true AND deleted_at IS NULL ORDER BY created_at ASC`,
+  );
+  return result.rows;
+}
+
 /** 그 회원이 주어진 날짜 범위(보통 "다음주" 월~일)에 취소되지 않은 수업이
     잡혀있는지. PT 일지 작성 화면에서 "다음주 수업 예약됐는지" 체크 표시에
     쓴다(회원 목록의 "다음주 수업 예약" 표시와 같은 기준). */
@@ -799,8 +816,12 @@ export async function addPackage(
     [memberId, totalSessions, price, note, ptType, paymentMethod],
   );
   // 상담 단계(lead)였더라도 실제로 패키지를 결제하면 그 순간 정식 회원이므로
-  // 회원 관리 목록에 보이도록 승격한다.
-  await query(`UPDATE members SET is_lead = false WHERE id = $1 AND is_lead = true`, [memberId]);
+  // 회원 관리 목록에 보이도록 승격한다. 대기자 명단에 있었다면 자리가 생겨
+  // 등록된 것이니 명단에서도 자동으로 빠진다.
+  await query(
+    `UPDATE members SET is_lead = false, is_waitlisted = false WHERE id = $1 AND (is_lead = true OR is_waitlisted = true)`,
+    [memberId],
+  );
   return result.rows[0];
 }
 
