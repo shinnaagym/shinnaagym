@@ -347,6 +347,19 @@ export async function yearTotals(year: string): Promise<YearMonthRow[]> {
   return rows;
 }
 
+/** "우리"(데이트 통장)로 나간 지출 + 투자·적금 합계 — fromMonth 1일부터 month 말까지 */
+export async function usOutflowBetween(fromMonth: string, month: string): Promise<number> {
+  if (fromMonth > month) return 0;
+  const start = `${fromMonth}-01`;
+  const end = `${month}-32`;
+  const { rows } = await query<{ t: string | null }>(
+    `SELECT (SELECT COALESCE(SUM(amount), 0) FROM wedding_expenses WHERE owner_id IS NULL AND spent_on >= $1 AND spent_on < $2)
+          + (SELECT COALESCE(SUM(amount), 0) FROM wedding_savings WHERE owner_id IS NULL AND spent_on >= $1 AND spent_on < $2) AS t`,
+    [start, end],
+  );
+  return Number(rows[0]?.t ?? 0);
+}
+
 export async function listBudgetItems(): Promise<WeddingBudgetItem[]> {
   const { rows } = await query<any>(`SELECT * FROM wedding_budget_items ORDER BY category, id`);
   return rows.map((r) => ({

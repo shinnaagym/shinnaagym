@@ -121,7 +121,11 @@ export const EXPENSE_CATEGORIES = [
   "기타",
 ];
 
+/** 이 카테고리의 고정비는 "각자 → 데이트 통장(우리)" 매달 입금이다. 둘 합산에선 내부 이동이라 빠진다. */
+export const DATE_ACCOUNT_CATEGORY = "데이트 통장";
+
 export const FIXED_CATEGORIES = [
+  DATE_ACCOUNT_CATEGORY,
   "주거",
   "통신",
   "보험",
