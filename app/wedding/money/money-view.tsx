@@ -3,16 +3,22 @@
 import Link from "next/link";
 import { useState } from "react";
 import { addMonths, formatWon, weekdayLabel } from "@/lib/wedding/dates";
-import type { MonthSummary } from "@/lib/wedding/summary";
+import { fixedApplies, type MonthSummary } from "@/lib/wedding/summary";
+import type { SavingsTotals } from "@/lib/wedding/store";
 import {
   EXPENSE_CATEGORIES,
   FIXED_CATEGORIES,
+  SAVING_KIND_LABELS,
   US_COLOR,
+  type SavingKind,
   type WeddingExpense,
   type WeddingFixedCost,
   type WeddingIncome,
   type WeddingMember,
+  type WeddingSaving,
 } from "@/lib/wedding/types";
+import { FlowDonut } from "../donut";
+import { YearSheet } from "./year-sheet";
 import {
   DeleteButton,
   ErrorText,
@@ -32,13 +38,14 @@ import {
   useMutate,
 } from "../ui";
 
-export type MoneyTab = "summary" | "expenses" | "fixed" | "incomes";
+export type MoneyTab = "summary" | "expenses" | "fixed" | "savings" | "incomes";
 
 const TAB_LABELS: Record<MoneyTab, string> = {
   summary: "요약",
-  expenses: "지출 내역",
+  expenses: "지출",
   fixed: "고정비",
-  incomes: "월급·수입",
+  savings: "투자·적금",
+  incomes: "수입",
 };
 
 interface Props {
@@ -50,6 +57,8 @@ interface Props {
   incomes: WeddingIncome[];
   fixed: WeddingFixedCost[];
   expenses: WeddingExpense[];
+  savings: WeddingSaving[];
+  savingsTotals: SavingsTotals;
   summary: MonthSummary;
 }
 
@@ -62,14 +71,18 @@ type FixedDraft = {
   amount: string;
   payDay: string;
   active: boolean;
+  startMonth: string;
   memo: string;
 };
+type SavingDraft = { id?: number; spentOn: string; ownerId: number | null; kind: SavingKind; name: string; amount: string; memo: string };
 type IncomeDraft = { id?: number; memberId: number; label: string; amount: string };
 
 const man = (n: number) => `${(Math.round(n / 1000) / 10).toLocaleString("ko-KR")}만`;
 
 export function MoneyView(props: Props) {
-  const { me, members, month, today, tab, incomes, fixed, expenses, summary } = props;
+  const { me, members, month, today, tab, incomes, fixed, expenses, savings, savingsTotals, summary } = props;
+  const [yearOpen, setYearOpen] = useState(false);
+  const [saving, setSaving] = useState<SavingDraft | null>(null);
   const [expense, setExpense] = useState<ExpenseDraft | null>(null);
   const [fixedDraft, setFixedDraft] = useState<FixedDraft | null>(null);
   const [income, setIncome] = useState<IncomeDraft | null>(null);
@@ -81,7 +94,18 @@ export function MoneyView(props: Props) {
   function openAdd() {
     setError("");
     if (tab === "fixed") {
-      setFixedDraft({ ownerId: me.id, name: "", category: FIXED_CATEGORIES[0], amount: "", payDay: "", active: true, memo: "" });
+      setFixedDraft({
+        ownerId: me.id,
+        name: "",
+        category: FIXED_CATEGORIES[0],
+        amount: "",
+        payDay: "",
+        active: true,
+        startMonth: month,
+        memo: "",
+      });
+    } else if (tab === "savings") {
+      setSaving({ spentOn: defaultDate, ownerId: me.id, kind: "saving", name: "", amount: "", memo: "" });
     } else if (tab === "incomes") {
       setIncome({ memberId: me.id, label: "월급", amount: "" });
     } else {
@@ -101,6 +125,12 @@ export function MoneyView(props: Props) {
     const ok = await run(() => api(fixedDraft.id ? "PUT" : "POST", "/api/wedding/fixed", body));
     if (ok) setFixedDraft(null);
   }
+  async function saveSaving() {
+    if (!saving) return;
+    const body = { ...saving, amount: Number(saving.amount) };
+    const ok = await run(() => api(saving.id ? "PUT" : "POST", "/api/wedding/savings", body));
+    if (ok) setSaving(null);
+  }
   async function saveIncome() {
     if (!income) return;
     const body = { ...income, month, amount: Number(income.amount) };
@@ -119,9 +149,15 @@ export function MoneyView(props: Props) {
           <Link href={href(addMonths(month, -1), tab)} className="px-2 text-2xl text-[#bbb]" aria-label="이전 달">
             ‹
           </Link>
-          <h1 className="text-[24px] font-bold tracking-tight">
+          <button
+            type="button"
+            onClick={() => setYearOpen(true)}
+            className="flex items-center gap-1 text-[24px] font-bold tracking-tight"
+            aria-label="한 해 가계부 보기"
+          >
             {Number(month.slice(0, 4))}년 {Number(month.slice(5))}월 가계부
-          </h1>
+            <span className="text-[16px] text-[#bbb]">▾</span>
+          </button>
           <Link href={href(addMonths(month, 1), tab)} className="px-2 text-2xl text-[#bbb]" aria-label="다음 달">
             ›
           </Link>
@@ -148,20 +184,34 @@ export function MoneyView(props: Props) {
             <div className="rounded-3xl bg-gradient-to-br from-[#ffb547] to-[#ff9f1c] p-5 text-white">
               <div className="text-[14px] opacity-90">이번 달 우리가 모을 수 있는 돈</div>
               <div className="mt-1 text-[30px] font-bold">{formatWon(summary.total.left)}</div>
-              <div className="mt-3 grid grid-cols-3 gap-2 text-[13px]">
-                <div>
-                  <div className="opacity-80">수입</div>
-                  <div className="font-semibold">{man(summary.total.income)}</div>
-                </div>
-                <div>
-                  <div className="opacity-80">고정비</div>
-                  <div className="font-semibold">{man(summary.total.fixed)}</div>
-                </div>
-                <div>
-                  <div className="opacity-80">지출</div>
-                  <div className="font-semibold">{man(summary.total.spent)}</div>
-                </div>
+              <div className="mt-3 grid grid-cols-5 gap-1 text-[12px]">
+                {(
+                  [
+                    ["수입", summary.total.income],
+                    ["고정비", summary.total.fixed],
+                    ["지출", summary.total.spent],
+                    ["투자", summary.total.invest],
+                    ["적금", summary.total.saving],
+                  ] as const
+                ).map(([l, v]) => (
+                  <div key={l}>
+                    <div className="opacity-80">{l}</div>
+                    <div className="font-semibold">{man(v)}</div>
+                  </div>
+                ))}
               </div>
+              <button
+                type="button"
+                onClick={() => setYearOpen(true)}
+                className="mt-4 w-full rounded-xl bg-white/20 py-2 text-[13px] font-medium"
+              >
+                📅 {month.slice(0, 4)}년 전체 보기
+              </button>
+            </div>
+
+            <div className="rounded-2xl border border-[#f0f0f0] p-4">
+              <h2 className="mb-3 text-[15px] font-semibold">이번 달 어디로 나갔을까?</h2>
+              <FlowDonut values={summary.total} income={summary.total.income} />
             </div>
 
             <div className="space-y-2">
@@ -182,13 +232,15 @@ export function MoneyView(props: Props) {
                       {r.label}
                     </span>
                     <span className={`text-[16px] font-bold ${r.b.left < 0 ? "text-[#e2553f]" : "text-[#222]"}`}>
-                      {r.showIncome ? formatWon(r.b.left) : `-${formatWon(r.b.fixed + r.b.spent)}`}
+                      {r.showIncome ? formatWon(r.b.left) : `-${formatWon(r.b.fixed + r.b.spent + r.b.invest + r.b.saving)}`}
                     </span>
                   </div>
-                  <div className="mt-2 flex gap-3 text-[13px] text-[#888]">
-                    {r.showIncome && <span>수입 {formatWon(r.b.income)}</span>}
-                    <span>고정비 {formatWon(r.b.fixed)}</span>
-                    <span>지출 {formatWon(r.b.spent)}</span>
+                  <div className="mt-2 flex flex-wrap gap-x-3 gap-y-0.5 text-[13px] text-[#888]">
+                    {r.showIncome && <span>수입 {man(r.b.income)}</span>}
+                    <span>고정비 {man(r.b.fixed)}</span>
+                    <span>지출 {man(r.b.spent)}</span>
+                    {r.b.invest > 0 && <span>투자 {man(r.b.invest)}</span>}
+                    {r.b.saving > 0 && <span>적금 {man(r.b.saving)}</span>}
                   </div>
                 </div>
               ))}
@@ -260,7 +312,7 @@ export function MoneyView(props: Props) {
           <>
             <p className="mb-3 text-[13px] text-[#999]">매달 자동으로 나가는 돈이에요. 모든 달 가계부에 똑같이 반영돼요.</p>
             {fixed.length === 0 ? (
-              <Empty text="월세, 통신비, 보험, 적금처럼 매달 나가는 돈을 등록해보세요." />
+              <Empty text="월세, 통신비, 보험처럼 매달 나가는 돈을 등록해보세요. 적금은 '투자·적금' 탭에 따로 적어요." />
             ) : (
               <ul className="space-y-1.5">
                 {fixed.map((f) => (
@@ -269,9 +321,14 @@ export function MoneyView(props: Props) {
                       type="button"
                       onClick={() => {
                         setError("");
-                        setFixedDraft({ ...f, amount: String(f.amount), payDay: f.payDay ? String(f.payDay) : "" });
+                        setFixedDraft({
+                          ...f,
+                          amount: String(f.amount),
+                          payDay: f.payDay ? String(f.payDay) : "",
+                          startMonth: f.startMonth ?? month,
+                        });
                       }}
-                      className={`flex w-full items-center gap-3 rounded-2xl bg-[#f6f7f9] px-4 py-3 text-left ${f.active ? "" : "opacity-45"}`}
+                      className={`flex w-full items-center gap-3 rounded-2xl bg-[#f6f7f9] px-4 py-3 text-left ${fixedApplies(f, month) ? "" : "opacity-45"}`}
                     >
                       <OwnerBadge ownerId={f.ownerId} members={members} meId={me.id} />
                       <div className="min-w-0 flex-1">
@@ -279,6 +336,7 @@ export function MoneyView(props: Props) {
                         <div className="text-[12px] text-[#999]">
                           {f.category}
                           {f.payDay ? ` · 매달 ${f.payDay}일` : ""}
+                          {f.startMonth ? ` · ${Number(f.startMonth.slice(2, 4))}.${Number(f.startMonth.slice(5))}월부터` : ""}
                           {f.active ? "" : " · 일시중지"}
                         </div>
                       </div>
@@ -289,6 +347,70 @@ export function MoneyView(props: Props) {
               </ul>
             )}
           </>
+        )}
+
+        {tab === "savings" && (
+          <div className="space-y-4">
+            <div className="grid grid-cols-2 gap-2">
+              {(
+                [
+                  ["적금·저축", "saving", savingsTotals.yearSaving, savingsTotals.allSaving, summary.total.saving],
+                  ["투자", "invest", savingsTotals.yearInvest, savingsTotals.allInvest, summary.total.invest],
+                ] as const
+              ).map(([label, k, y, all, cur]) => (
+                <div key={k} className="rounded-2xl p-4" style={{ background: k === "saving" ? "#e8f7ef" : "#f1ecfd" }}>
+                  <div className="text-[13px] font-semibold" style={{ color: k === "saving" ? "#2f9e65" : "#7a5bd6" }}>
+                    {label}
+                  </div>
+                  <div className="mt-1 text-[18px] font-bold">{formatWon(cur)}</div>
+                  <div className="text-[11px] text-[#888]">이번 달</div>
+                  <div className="mt-2 text-[12px] text-[#666]">올해 누적 {man(y)}</div>
+                  <div className="text-[12px] text-[#666]">전체 누적 {man(all)}</div>
+                </div>
+              ))}
+            </div>
+            {savings.length === 0 ? (
+              <div className="space-y-3">
+                <Empty text="적금 납입, 주식·펀드 매수, 청약처럼 모으고 불린 돈을 기록해보세요." />
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => run(() => api("POST", "/api/wedding/copy-incomes", { month, what: "savings" }))}
+                  className="w-full rounded-2xl border border-[#b9e6cc] py-3 text-[15px] font-medium text-[#2f9e65]"
+                >
+                  지난달 투자·적금 그대로 가져오기
+                </button>
+                <ErrorText>{error}</ErrorText>
+              </div>
+            ) : (
+              <ul className="space-y-1.5">
+                {savings.map((sv) => (
+                  <li key={sv.id}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setError("");
+                        setSaving({ ...sv, amount: String(sv.amount) });
+                      }}
+                      className="flex w-full items-center gap-3 rounded-2xl bg-[#f6f7f9] px-4 py-3 text-left"
+                    >
+                      <OwnerBadge ownerId={sv.ownerId} members={members} meId={me.id} />
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate text-[15px]">{sv.name}</div>
+                        <div className="text-[12px] text-[#999]">
+                          <span style={{ color: sv.kind === "invest" ? "#7a5bd6" : "#2f9e65" }}>{SAVING_KIND_LABELS[sv.kind]}</span>
+                          {" · "}
+                          {Number(sv.spentOn.slice(5, 7))}/{Number(sv.spentOn.slice(8))}
+                          {sv.memo ? ` · ${sv.memo}` : ""}
+                        </div>
+                      </div>
+                      <span className="text-[15px] font-semibold">{formatWon(sv.amount)}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
         )}
 
         {tab === "incomes" && (
@@ -393,6 +515,13 @@ export function MoneyView(props: Props) {
               value={fixedDraft.payDay}
               onChange={(e) => setFixedDraft({ ...fixedDraft, payDay: e.target.value.replace(/[^\d]/g, "").slice(0, 2) })}
             />
+            <Label>언제부터 나갔나요?</Label>
+            <input
+              type="month"
+              className={inputCls}
+              value={fixedDraft.startMonth}
+              onChange={(e) => e.target.value && setFixedDraft({ ...fixedDraft, startMonth: e.target.value })}
+            />
             <div className="mt-3">
               <Row icon="✅" label="사용 중 (매달 반영)">
                 <Toggle label="사용 중" checked={fixedDraft.active} onChange={(v) => setFixedDraft({ ...fixedDraft, active: v })} />
@@ -410,6 +539,59 @@ export function MoneyView(props: Props) {
           </>
         )}
       </Sheet>
+
+      <Sheet open={!!saving} title={saving?.id ? "투자·적금 수정하기" : "투자·적금 기록하기"} onClose={() => setSaving(null)}>
+        {saving && (
+          <>
+            <Label>종류</Label>
+            <div className="flex gap-2">
+              {(Object.keys(SAVING_KIND_LABELS) as SavingKind[]).map((k) => (
+                <button
+                  key={k}
+                  type="button"
+                  onClick={() => setSaving({ ...saving, kind: k })}
+                  className="flex-1 rounded-2xl py-3 text-[16px] font-medium transition"
+                  style={
+                    saving.kind === k
+                      ? { background: k === "invest" ? "#a98bf0" : "#4cc38a", color: "white" }
+                      : { background: "#f1f2f4", color: "#666" }
+                  }
+                >
+                  {k === "invest" ? "📈 " : "🏦 "}
+                  {SAVING_KIND_LABELS[k]}
+                </button>
+              ))}
+            </div>
+            <Label>{saving.kind === "invest" ? "종목·상품" : "적금·통장 이름"}</Label>
+            <input
+              className={inputCls}
+              placeholder={saving.kind === "invest" ? "예: S&P500 ETF, 삼성전자" : "예: 결혼자금 적금, 청약"}
+              value={saving.name}
+              maxLength={60}
+              onChange={(e) => setSaving({ ...saving, name: e.target.value })}
+            />
+            <Label>금액</Label>
+            <MoneyInput value={saving.amount} onChange={(v) => setSaving({ ...saving, amount: v })} />
+            <Label>누구 돈인가요?</Label>
+            <OwnerChips value={saving.ownerId} onChange={(v) => setSaving({ ...saving, ownerId: v })} members={members} meId={me.id} />
+            <Label>날짜</Label>
+            <input type="date" className={inputCls} value={saving.spentOn} onChange={(e) => e.target.value && setSaving({ ...saving, spentOn: e.target.value })} />
+            <Label>메모</Label>
+            <input className={inputCls} placeholder="예: 3회차 납입, 매수 단가" value={saving.memo} maxLength={300} onChange={(e) => setSaving({ ...saving, memo: e.target.value })} />
+            <ErrorText>{error}</ErrorText>
+            <div className="mt-auto pt-8">
+              <PrimaryButton disabled={busy || !saving.name.trim() || !Number(saving.amount)} onClick={saveSaving}>
+                {saving.id ? "수정할게요" : "기록할게요"}
+              </PrimaryButton>
+              {saving.id && (
+                <DeleteButton busy={busy} onClick={async () => (await run(() => api("DELETE", `/api/wedding/savings?id=${saving.id}`))) && setSaving(null)} />
+              )}
+            </div>
+          </>
+        )}
+      </Sheet>
+
+      <YearSheet open={yearOpen} onClose={() => setYearOpen(false)} month={month} today={today} />
 
       <Sheet open={!!income} title={income?.id ? "수입 수정하기" : `${Number(month.slice(5))}월 수입 등록하기`} onClose={() => setIncome(null)}>
         {income && (

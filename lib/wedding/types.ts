@@ -58,6 +58,20 @@ export interface WeddingFixedCost {
   amount: number;
   payDay: number | null;
   active: boolean;
+  startMonth: string | null; // YYYY-MM, null이면 처음부터
+  memo: string;
+}
+
+export type SavingKind = "invest" | "saving";
+export const SAVING_KIND_LABELS: Record<SavingKind, string> = { saving: "적금·저축", invest: "투자" };
+
+export interface WeddingSaving {
+  id: number;
+  spentOn: string;
+  ownerId: number | null;
+  kind: SavingKind;
+  name: string;
+  amount: number;
   memo: string;
 }
 
@@ -114,7 +128,6 @@ export const FIXED_CATEGORIES = [
   "구독",
   "교통",
   "대출",
-  "적금·저축",
   "용돈",
   "기타",
 ];
@@ -130,6 +143,10 @@ export const BUDGET_CATEGORIES = [
   "한복·예복",
   "기타",
 ];
+
+/** 비율 그래프 색 — 고정비/지출/투자/적금 */
+export const FLOW_COLORS = { fixed: "#7cc8f2", spent: "#ff9f1c", invest: "#a98bf0", saving: "#4cc38a" } as const;
+export const FLOW_LABELS = { fixed: "고정비", spent: "지출", invest: "투자", saving: "적금·저축" } as const;
 
 export const MEMBER_COLORS = ["#7cc8f2", "#f6a5b9", "#9bd6a4", "#c6a8f0", "#f5c77a"];
 export const US_COLOR = "#ffb547";

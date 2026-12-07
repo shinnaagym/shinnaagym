@@ -134,7 +134,7 @@ const SEED_HOLIDAYS_2027: Array<[string, string]> = [
 // 무거운 CREATE/ALTER 블록 전체는 건너뛴다. 아래 마이그레이션 내용을 바꿀
 // 때는(컬럼/인덱스 추가 등) 반드시 이 숫자를 올려야 다음 콜드 스타트에서
 // 실제로 적용된다.
-const SCHEMA_VERSION = 58;
+const SCHEMA_VERSION = 59;
 
 function runFullMigration(): Promise<void> {
   return getPool()
@@ -1104,6 +1104,25 @@ function runFullMigration(): Promise<void> {
             -- 가입이 아니라 "그 구성원으로 바로 로그인"하는 1회용 로그인 링크다
             -- (새 기기에서 들어오거나 쿠키가 지워졌을 때).
             ALTER TABLE wedding_invites ADD COLUMN IF NOT EXISTS member_id INTEGER REFERENCES wedding_members(id) ON DELETE CASCADE;
+            -- 투자·적금 납입 기록(kind: 'invest' | 'saving'). 지출과 따로 모아
+            -- 가계부 요약/연간 보기/비율 그래프에서 별도 항목으로 보여준다.
+            CREATE TABLE IF NOT EXISTS wedding_savings (
+              id SERIAL PRIMARY KEY,
+              spent_on TEXT NOT NULL,
+              owner_id INTEGER REFERENCES wedding_members(id) ON DELETE SET NULL,
+              kind TEXT NOT NULL DEFAULT 'saving',
+              name TEXT NOT NULL,
+              amount BIGINT NOT NULL DEFAULT 0,
+              memo TEXT NOT NULL DEFAULT '',
+              created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+            );
+            CREATE INDEX IF NOT EXISTS idx_wedding_savings_spent_on ON wedding_savings(spent_on);
+            -- 고정비가 어느 달부터 나갔는지(YYYY-MM). NULL이면 처음부터 계속 반영.
+            -- 연간 보기에서 등록 전 달까지 고정비가 잡히지 않게 하려고 둔다.
+            ALTER TABLE wedding_fixed_costs ADD COLUMN IF NOT EXISTS start_month TEXT;
+            UPDATE wedding_fixed_costs
+              SET start_month = to_char(created_at AT TIME ZONE 'Asia/Seoul', 'YYYY-MM')
+              WHERE start_month IS NULL;
             `,
           ),
           getPool().query(
