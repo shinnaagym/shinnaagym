@@ -3,9 +3,10 @@
 import Link from "next/link";
 import { useState } from "react";
 import { addMonths, formatWon, weekdayLabel } from "@/lib/wedding/dates";
-import { fixedApplies, type MonthSummary } from "@/lib/wedding/summary";
+import { fixedApplies, isDateDeposit, type DateAccount, type MonthSummary } from "@/lib/wedding/summary";
 import type { SavingsTotals } from "@/lib/wedding/store";
 import {
+  DATE_ACCOUNT_CATEGORY,
   EXPENSE_CATEGORIES,
   FIXED_CATEGORIES,
   SAVING_KIND_LABELS,
@@ -59,6 +60,7 @@ interface Props {
   expenses: WeddingExpense[];
   savings: WeddingSaving[];
   savingsTotals: SavingsTotals;
+  dateAccount: DateAccount;
   summary: MonthSummary;
 }
 
@@ -80,7 +82,7 @@ type IncomeDraft = { id?: number; memberId: number; label: string; amount: strin
 const man = (n: number) => `${(Math.round(n / 1000) / 10).toLocaleString("ko-KR")}만`;
 
 export function MoneyView(props: Props) {
-  const { me, members, month, today, tab, incomes, fixed, expenses, savings, savingsTotals, summary } = props;
+  const { me, members, month, today, tab, incomes, fixed, expenses, savings, savingsTotals, dateAccount, summary } = props;
   const [yearOpen, setYearOpen] = useState(false);
   const [saving, setSaving] = useState<SavingDraft | null>(null);
   const [expense, setExpense] = useState<ExpenseDraft | null>(null);
@@ -111,6 +113,26 @@ export function MoneyView(props: Props) {
     } else {
       setExpense({ spentOn: defaultDate, ownerId: me.id, category: EXPENSE_CATEGORIES[0], amount: "", memo: "" });
     }
+  }
+
+  const deposits = fixed.filter((f) => isDateDeposit(f) && fixedApplies(f, month));
+
+  function openDeposit(existing?: WeddingFixedCost) {
+    setError("");
+    setFixedDraft(
+      existing
+        ? { ...existing, amount: String(existing.amount), payDay: existing.payDay ? String(existing.payDay) : "", startMonth: existing.startMonth ?? month }
+        : {
+            ownerId: me.id,
+            name: "데이트 통장 입금",
+            category: DATE_ACCOUNT_CATEGORY,
+            amount: "",
+            payDay: "",
+            active: true,
+            startMonth: month,
+            memo: "",
+          },
+    );
   }
 
   async function saveExpense() {
@@ -214,6 +236,71 @@ export function MoneyView(props: Props) {
               <FlowDonut values={summary.total} income={summary.total.income} />
             </div>
 
+            <div className="rounded-3xl bg-[#fff1f4] p-5">
+              <div className="flex items-center justify-between">
+                <h2 className="text-[16px] font-bold">💑 데이트 통장</h2>
+                <button type="button" onClick={() => openDeposit()} className="text-[13px] font-semibold text-[#e0587a]">
+                  + 입금액 설정
+                </button>
+              </div>
+              {deposits.length === 0 && summary.shared.spent + summary.shared.saving + summary.shared.invest === 0 ? (
+                <p className="mt-2 text-[14px] leading-relaxed text-[#9a6b77]">
+                  매달 각자 얼마씩 넣을지 정하면, &apos;우리&apos;로 적은 데이트 지출·적금이 이 통장에서 빠져나가요.
+                </p>
+              ) : (
+                <>
+                  <div className="mt-2 text-[13px] text-[#9a6b77]">통장 잔액 (입금 시작부터 {Number(month.slice(5))}월 말까지)</div>
+                  <div className={`text-[26px] font-bold ${dateAccount.balance < 0 ? "text-[#e2553f]" : "text-[#e0587a]"}`}>
+                    {formatWon(dateAccount.balance)}
+                  </div>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {deposits.map((d) => (
+                      <button
+                        key={d.id}
+                        type="button"
+                        onClick={() => openDeposit(d)}
+                        className="flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-[13px]"
+                      >
+                        <span className="h-2.5 w-2.5 rounded-full" style={{ background: ownerColor(d.ownerId, members) }} />
+                        {ownerLabel(d.ownerId, members, me.id)} 매달 {man(d.amount)}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="mt-4 rounded-2xl bg-white p-3.5 text-[13px]">
+                    <div className="mb-2 flex justify-between font-semibold">
+                      <span>이번 달</span>
+                      <span className={dateAccount.monthLeft < 0 ? "text-[#e2553f]" : "text-[#e0587a]"}>
+                        {dateAccount.monthLeft < 0 ? "초과 " : "남음 "}
+                        {formatWon(Math.abs(dateAccount.monthLeft))}
+                      </span>
+                    </div>
+                    <div className="mb-2 h-2 overflow-hidden rounded-full bg-[#f6e3e8]">
+                      <div
+                        className={`h-full rounded-full ${dateAccount.monthLeft < 0 ? "bg-[#e2553f]" : "bg-[#f28aa5]"}`}
+                        style={{
+                          width: `${summary.shared.transfer > 0 ? Math.min(100, ((summary.shared.transfer - dateAccount.monthLeft) / summary.shared.transfer) * 100) : 100}%`,
+                        }}
+                      />
+                    </div>
+                    <div className="space-y-1 text-[#777]">
+                      <div className="flex justify-between">
+                        <span>입금</span>
+                        <span className="text-[#3a8ee6]">+{formatWon(summary.shared.transfer)}</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span>데이트 지출 (우리)</span>
+                        <span>-{formatWon(summary.shared.spent)}</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span>적금·투자 (결혼자금)</span>
+                        <span>-{formatWon(summary.shared.saving + summary.shared.invest)}</span>
+                      </div>
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
+
             <div className="space-y-2">
               {[
                 ...summary.perMember.map((p) => ({
@@ -232,11 +319,12 @@ export function MoneyView(props: Props) {
                       {r.label}
                     </span>
                     <span className={`text-[16px] font-bold ${r.b.left < 0 ? "text-[#e2553f]" : "text-[#222]"}`}>
-                      {r.showIncome ? formatWon(r.b.left) : `-${formatWon(r.b.fixed + r.b.spent + r.b.invest + r.b.saving)}`}
+                      {formatWon(r.b.left)}
                     </span>
                   </div>
                   <div className="mt-2 flex flex-wrap gap-x-3 gap-y-0.5 text-[13px] text-[#888]">
                     {r.showIncome && <span>수입 {man(r.b.income)}</span>}
+                    {r.b.transfer > 0 && <span>{r.showIncome ? "통장 입금" : "입금"} {man(r.b.transfer)}</span>}
                     <span>고정비 {man(r.b.fixed)}</span>
                     <span>지출 {man(r.b.spent)}</span>
                     {r.b.invest > 0 && <span>투자 {man(r.b.invest)}</span>}
@@ -477,6 +565,7 @@ export function MoneyView(props: Props) {
             <MoneyInput value={expense.amount} onChange={(v) => setExpense({ ...expense, amount: v })} />
             <Label>누가 썼나요?</Label>
             <OwnerChips value={expense.ownerId} onChange={(v) => setExpense({ ...expense, ownerId: v })} members={members} meId={me.id} />
+            {expense.ownerId === null && <p className="mt-2 text-[13px] text-[#e0587a]">💑 데이트 통장에서 나간 돈으로 계산돼요</p>}
             <Label>카테고리</Label>
             <SelectChips options={EXPENSE_CATEGORIES} value={expense.category} onChange={(v) => setExpense({ ...expense, category: v })} />
             <Label>날짜</Label>
@@ -501,12 +590,33 @@ export function MoneyView(props: Props) {
           <>
             <Label>항목</Label>
             <input className={inputCls} placeholder="예: 휴대폰 요금" value={fixedDraft.name} maxLength={60} onChange={(e) => setFixedDraft({ ...fixedDraft, name: e.target.value })} />
-            <Label>매달 금액</Label>
+            <Label>{fixedDraft.category === DATE_ACCOUNT_CATEGORY ? "매달 넣는 금액" : "매달 금액"}</Label>
             <MoneyInput value={fixedDraft.amount} onChange={(v) => setFixedDraft({ ...fixedDraft, amount: v })} />
-            <Label>누구의 고정비인가요?</Label>
-            <OwnerChips value={fixedDraft.ownerId} onChange={(v) => setFixedDraft({ ...fixedDraft, ownerId: v })} members={members} meId={me.id} />
+            <Label>{fixedDraft.category === DATE_ACCOUNT_CATEGORY ? "누가 넣나요?" : "누구의 고정비인가요?"}</Label>
+            <OwnerChips
+              value={fixedDraft.ownerId}
+              onChange={(v) => setFixedDraft({ ...fixedDraft, ownerId: v })}
+              members={members}
+              meId={me.id}
+              allowUs={fixedDraft.category !== DATE_ACCOUNT_CATEGORY}
+            />
             <Label>카테고리</Label>
-            <SelectChips options={FIXED_CATEGORIES} value={fixedDraft.category} onChange={(v) => setFixedDraft({ ...fixedDraft, category: v })} />
+            <SelectChips
+              options={FIXED_CATEGORIES}
+              value={fixedDraft.category}
+              onChange={(v) =>
+                setFixedDraft({
+                  ...fixedDraft,
+                  category: v,
+                  ownerId: v === DATE_ACCOUNT_CATEGORY && fixedDraft.ownerId === null ? me.id : fixedDraft.ownerId,
+                })
+              }
+            />
+            {fixedDraft.category === DATE_ACCOUNT_CATEGORY && (
+              <p className="mt-2 text-[13px] leading-relaxed text-[#e0587a]">
+                💑 내 돈에서 빠져 데이트 통장(우리)으로 들어가요. 둘을 합친 가계부에선 이동이라 중복으로 세지 않아요.
+              </p>
+            )}
             <Label>결제일 (선택)</Label>
             <input
               inputMode="numeric"
@@ -574,6 +684,7 @@ export function MoneyView(props: Props) {
             <MoneyInput value={saving.amount} onChange={(v) => setSaving({ ...saving, amount: v })} />
             <Label>누구 돈인가요?</Label>
             <OwnerChips value={saving.ownerId} onChange={(v) => setSaving({ ...saving, ownerId: v })} members={members} meId={me.id} />
+            {saving.ownerId === null && <p className="mt-2 text-[13px] text-[#e0587a]">💑 데이트 통장에서 넣는 결혼자금으로 계산돼요</p>}
             <Label>날짜</Label>
             <input type="date" className={inputCls} value={saving.spentOn} onChange={(e) => e.target.value && setSaving({ ...saving, spentOn: e.target.value })} />
             <Label>메모</Label>

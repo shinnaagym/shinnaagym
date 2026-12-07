@@ -2,7 +2,7 @@
 // 컬럼 이름은 전부 이 파일의 상수에서만 오므로 SQL에 그대로 넣어도 안전하다.
 import { query } from "../db";
 import { isDateKey, isMonthKey, isTime, todayKST } from "./dates";
-import { BUDGET_CATEGORIES, EXPENSE_CATEGORIES, FIXED_CATEGORIES, REPEAT_LABELS, SAVING_KIND_LABELS } from "./types";
+import { BUDGET_CATEGORIES, DATE_ACCOUNT_CATEGORY, EXPENSE_CATEGORIES, FIXED_CATEGORIES, REPEAT_LABELS, SAVING_KIND_LABELS } from "./types";
 
 type Values = Record<string, string | number | boolean | null>;
 type Body = Record<string, unknown>;
@@ -112,6 +112,9 @@ export const RESOURCES: Record<string, ResourceDef> = {
       if (ownerId === undefined) return { ok: false, error: "대상을 다시 선택해주세요." };
       const a = amount(b.amount);
       if (a === null) return { ok: false, error: "금액을 확인해주세요." };
+      if (b.category === DATE_ACCOUNT_CATEGORY && ownerId === null) {
+        return { ok: false, error: "데이트 통장에 누가 넣는지 선택해주세요." };
+      }
       const day = Number(b.payDay);
       return {
         ok: true,
