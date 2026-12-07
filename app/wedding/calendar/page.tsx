@@ -21,6 +21,7 @@ export default async function WeddingCalendarPage({ searchParams }: { searchPara
         events={events}
         ddays={ddays}
         weddingDate={settings.weddingDate}
+        startDate={settings.startDate}
         today={today}
         month={month}
       />
