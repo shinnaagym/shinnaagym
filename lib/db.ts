@@ -134,7 +134,7 @@ const SEED_HOLIDAYS_2027: Array<[string, string]> = [
 // 무거운 CREATE/ALTER 블록 전체는 건너뛴다. 아래 마이그레이션 내용을 바꿀
 // 때는(컬럼/인덱스 추가 등) 반드시 이 숫자를 올려야 다음 콜드 스타트에서
 // 실제로 적용된다.
-const SCHEMA_VERSION = 56;
+const SCHEMA_VERSION = 57;
 
 function runFullMigration(): Promise<void> {
   return getPool()
@@ -1009,6 +1009,97 @@ function runFullMigration(): Promise<void> {
               created_at TIMESTAMPTZ NOT NULL DEFAULT now()
             );
             CREATE INDEX IF NOT EXISTS idx_diet_plans_client_id ON diet_plans(client_id);
+
+            -- 결혼 준비 공유 사이트(/wedding). 초대받은 사람만 로그인할 수 있는
+            -- 독립된 공간이라 관리자/회원 테이블과 완전히 분리한다. 날짜는 pg DATE의
+            -- 타임존 변환 문제를 피하려고 'YYYY-MM-DD'/'YYYY-MM' 문자열로 저장한다.
+            -- owner_id가 NULL이면 "우리"(공동) 항목이다.
+            CREATE TABLE IF NOT EXISTS wedding_members (
+              id SERIAL PRIMARY KEY,
+              name TEXT NOT NULL,
+              name_key TEXT NOT NULL UNIQUE,
+              password_hash TEXT NOT NULL,
+              color TEXT NOT NULL,
+              is_owner BOOLEAN NOT NULL DEFAULT false,
+              created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+            );
+            CREATE TABLE IF NOT EXISTS wedding_invites (
+              token TEXT PRIMARY KEY,
+              created_by INTEGER REFERENCES wedding_members(id) ON DELETE CASCADE,
+              expires_at TIMESTAMPTZ NOT NULL,
+              used_by INTEGER REFERENCES wedding_members(id) ON DELETE SET NULL,
+              used_at TIMESTAMPTZ,
+              created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+            );
+            CREATE TABLE IF NOT EXISTS wedding_settings (
+              key TEXT PRIMARY KEY,
+              value TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS wedding_events (
+              id SERIAL PRIMARY KEY,
+              title TEXT NOT NULL,
+              owner_id INTEGER REFERENCES wedding_members(id) ON DELETE SET NULL,
+              all_day BOOLEAN NOT NULL DEFAULT false,
+              start_date TEXT NOT NULL,
+              start_time TEXT,
+              end_date TEXT NOT NULL,
+              end_time TEXT,
+              repeat TEXT NOT NULL DEFAULT 'none',
+              color TEXT,
+              memo TEXT NOT NULL DEFAULT '',
+              created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+            );
+            CREATE TABLE IF NOT EXISTS wedding_ddays (
+              id SERIAL PRIMARY KEY,
+              title TEXT NOT NULL,
+              date TEXT NOT NULL,
+              emoji TEXT NOT NULL DEFAULT '',
+              color TEXT NOT NULL DEFAULT '#ffb547',
+              pinned BOOLEAN NOT NULL DEFAULT false,
+              yearly BOOLEAN NOT NULL DEFAULT false,
+              created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+            );
+            CREATE TABLE IF NOT EXISTS wedding_incomes (
+              id SERIAL PRIMARY KEY,
+              member_id INTEGER NOT NULL REFERENCES wedding_members(id) ON DELETE CASCADE,
+              month TEXT NOT NULL,
+              label TEXT NOT NULL DEFAULT '월급',
+              amount BIGINT NOT NULL DEFAULT 0,
+              created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+            );
+            CREATE INDEX IF NOT EXISTS idx_wedding_incomes_month ON wedding_incomes(month);
+            CREATE TABLE IF NOT EXISTS wedding_fixed_costs (
+              id SERIAL PRIMARY KEY,
+              owner_id INTEGER REFERENCES wedding_members(id) ON DELETE SET NULL,
+              name TEXT NOT NULL,
+              category TEXT NOT NULL DEFAULT '기타',
+              amount BIGINT NOT NULL DEFAULT 0,
+              pay_day INTEGER,
+              active BOOLEAN NOT NULL DEFAULT true,
+              memo TEXT NOT NULL DEFAULT '',
+              created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+            );
+            CREATE TABLE IF NOT EXISTS wedding_expenses (
+              id SERIAL PRIMARY KEY,
+              spent_on TEXT NOT NULL,
+              owner_id INTEGER REFERENCES wedding_members(id) ON DELETE SET NULL,
+              category TEXT NOT NULL DEFAULT '기타',
+              amount BIGINT NOT NULL DEFAULT 0,
+              memo TEXT NOT NULL DEFAULT '',
+              created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+            );
+            CREATE INDEX IF NOT EXISTS idx_wedding_expenses_spent_on ON wedding_expenses(spent_on);
+            CREATE TABLE IF NOT EXISTS wedding_budget_items (
+              id SERIAL PRIMARY KEY,
+              category TEXT NOT NULL DEFAULT '기타',
+              item TEXT NOT NULL,
+              budget BIGINT NOT NULL DEFAULT 0,
+              actual BIGINT NOT NULL DEFAULT 0,
+              paid BOOLEAN NOT NULL DEFAULT false,
+              due_date TEXT,
+              memo TEXT NOT NULL DEFAULT '',
+              created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+            );
             `,
           ),
           getPool().query(
