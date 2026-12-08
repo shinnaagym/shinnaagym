@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useMemo, useRef, useState } from "react";
 import {
   addDays,
   anniversaries,
@@ -66,6 +67,42 @@ export function CalendarView({ me, members, events, ddays, trips, weddingDate, s
   const [draft, setDraft] = useState<Draft | null>(null);
   const [filter, setFilter] = useState<"all" | number | null>("all");
   const { busy, error, setError, run } = useMutate();
+  const router = useRouter();
+
+  // 달력을 옆으로 밀면(스와이프) 이전 달/다음 달로 넘어간다. 손가락을 따라 살짝 움직여 보여준다.
+  const touch = useRef<{ x: number; y: number; horizontal: boolean | null } | null>(null);
+  const [drag, setDrag] = useState(0);
+  const [leaving, setLeaving] = useState(0);
+  const [dragging, setDragging] = useState(false);
+  function onTouchStart(e: React.TouchEvent) {
+    const t = e.touches[0];
+    touch.current = { x: t.clientX, y: t.clientY, horizontal: null };
+  }
+  function onTouchMove(e: React.TouchEvent) {
+    const st = touch.current;
+    if (!st) return;
+    const dx = e.touches[0].clientX - st.x;
+    const dy = e.touches[0].clientY - st.y;
+    // 처음 움직인 방향으로 가로/세로를 정한다(세로 스크롤은 그대로).
+    if (st.horizontal === null && (Math.abs(dx) > 8 || Math.abs(dy) > 8)) st.horizontal = Math.abs(dx) > Math.abs(dy);
+    if (st.horizontal) {
+      setDragging(true);
+      setDrag(dx);
+    }
+  }
+  function onTouchEnd() {
+    const st = touch.current;
+    touch.current = null;
+    setDragging(false);
+    if (!st?.horizontal) return;
+    if (Math.abs(drag) > 60) {
+      const dir = drag < 0 ? 1 : -1;
+      setLeaving(-dir);
+      router.push(`/wedding/calendar?m=${addMonths(month, dir)}`, { scroll: false });
+    } else {
+      setDrag(0);
+    }
+  }
 
   const first = `${month}-01`;
   const gridStart = addDays(first, -weekday(first));
@@ -171,7 +208,17 @@ export function CalendarView({ me, members, events, ddays, trips, weddingDate, s
         ))}
       </div>
 
-      <div className="px-3">
+      <div
+        className="touch-pan-y overflow-hidden px-3"
+        onTouchStart={onTouchStart}
+        onTouchMove={onTouchMove}
+        onTouchEnd={onTouchEnd}
+        onTouchCancel={() => {
+          touch.current = null;
+          setDragging(false);
+          setDrag(0);
+        }}
+      >
         <div className="grid grid-cols-7 pb-1 text-center text-[12px] text-[#999]">
           {WEEK.map((w, i) => (
             <div key={w} className={i === 0 ? "text-[#e2553f]" : i === 6 ? "text-[#3a8ee6]" : ""}>
@@ -179,7 +226,14 @@ export function CalendarView({ me, members, events, ddays, trips, weddingDate, s
             </div>
           ))}
         </div>
-        <div className="grid grid-cols-7">
+        <div
+          className="grid grid-cols-7"
+          style={{
+            transform: `translateX(${leaving ? leaving * 40 : drag * 0.6}px)`,
+            opacity: leaving ? 0.3 : 1 - Math.min(Math.abs(drag) / 600, 0.4),
+            transition: dragging ? "none" : "transform 0.2s ease, opacity 0.2s ease",
+          }}
+        >
           {Array.from({ length: cellCount }, (_, i) => {
             const key = addDays(gridStart, i);
             const inMonth = key.startsWith(month);
