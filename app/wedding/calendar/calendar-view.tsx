@@ -43,6 +43,7 @@ interface Props {
   members: WeddingMember[];
   events: WeddingEvent[];
   ddays: WeddingDday[];
+  trips: { title: string; startDate: string; endDate: string }[];
   weddingDate: string | null;
   startDate: string | null;
   today: string;
@@ -58,7 +59,7 @@ function plusHour(t: string): string {
   return `${String(Math.min(23, h + 1)).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
 }
 
-export function CalendarView({ me, members, events, ddays, weddingDate, startDate, today, month }: Props) {
+export function CalendarView({ me, members, events, ddays, trips, weddingDate, startDate, today, month }: Props) {
   const [selected, setSelected] = useState(today.startsWith(month) ? today : `${month}-01`);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [filter, setFilter] = useState<"all" | number | null>("all");
@@ -85,8 +86,14 @@ export function CalendarView({ me, members, events, ddays, weddingDate, startDat
       const k = d.yearly ? nextYearlyOccurrence(d.date, gridStart) : d.date;
       if (k >= gridStart && k <= gridEnd) add(k, `${d.emoji} ${d.title}`);
     }
+    // 여행 기간(여행 탭)도 매일 표시
+    for (const t of trips) {
+      for (let k = t.startDate > gridStart ? t.startDate : gridStart; k <= t.endDate && k <= gridEnd; k = addDays(k, 1)) {
+        add(k, `✈️ ${t.title}`);
+      }
+    }
     return map;
-  }, [ddays, weddingDate, startDate, gridStart, gridEnd]);
+  }, [ddays, trips, weddingDate, startDate, gridStart, gridEnd]);
 
   const dayItems = occurrences.filter((o) => o.start <= selected && o.end >= selected);
 

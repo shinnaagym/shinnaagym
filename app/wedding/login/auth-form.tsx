@@ -41,7 +41,7 @@ export function AuthForm({ mode, token, memberName }: { mode: Mode; token?: stri
     setError("");
     try {
       await api("POST", "/api/wedding/auth", { action: mode, name, password, adminPassword, token });
-      router.replace("/wedding");
+      router.replace("/wedding/calendar");
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "오류가 발생했어요.");

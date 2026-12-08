@@ -73,7 +73,7 @@ export function dailyReminders(
     const dupKey = `${t.date}|${t.title}`;
     if (seen.has(dupKey)) continue;
     seen.add(dupKey);
-    out.push({ to: memberIds, pref: "dday", key: `dday:${today}:${t.id}`, url: "/wedding", ...ddayBody(t, left) });
+    out.push({ to: memberIds, pref: "dday", key: `dday:${today}:${t.id}`, url: "/wedding/us", ...ddayBody(t, left) });
   }
 
   // 2) 오늘 일정: 개인 일정은 본인에게, 우리 일정은 모두에게
@@ -144,7 +144,13 @@ export function activityMessage(
       return { title: `📅 ${actor}님이 일정을 추가했어요`, body: `${date} ${v.title}`, url: "/wedding/calendar" };
     }
     case "ddays":
-      return { title: `💕 ${actor}님이 디데이를 추가했어요`, body: `${v.emoji ?? ""} ${v.title}`.trim(), url: "/wedding" };
+      return { title: `💕 ${actor}님이 디데이를 추가했어요`, body: `${v.emoji ?? ""} ${v.title}`.trim(), url: "/wedding/us" };
+    case "trips":
+      return {
+        title: `✈️ ${actor}님이 여행 계획을 만들었어요`,
+        body: `${v.title}${v.destination ? ` · ${v.destination}` : ""}`,
+        url: "/wedding/trips",
+      };
     case "budget":
       return { title: `💍 ${actor}님이 결혼 준비 항목을 추가했어요`, body: String(v.item), url: "/wedding/budget" };
     default:

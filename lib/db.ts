@@ -134,7 +134,7 @@ const SEED_HOLIDAYS_2027: Array<[string, string]> = [
 // 무거운 CREATE/ALTER 블록 전체는 건너뛴다. 아래 마이그레이션 내용을 바꿀
 // 때는(컬럼/인덱스 추가 등) 반드시 이 숫자를 올려야 다음 콜드 스타트에서
 // 실제로 적용된다.
-const SCHEMA_VERSION = 64;
+const SCHEMA_VERSION = 65;
 
 function runFullMigration(): Promise<void> {
   return getPool()
@@ -1132,6 +1132,34 @@ function runFullMigration(): Promise<void> {
               key TEXT PRIMARY KEY,
               sent_at TIMESTAMPTZ NOT NULL DEFAULT now()
             );
+            -- 여행 계획: 여행(기간) → 일자별 일정 + 준비물 체크리스트. 여행을 지우면 함께 지워진다.
+            CREATE TABLE IF NOT EXISTS wedding_trips (
+              id SERIAL PRIMARY KEY,
+              title TEXT NOT NULL,
+              destination TEXT NOT NULL DEFAULT '',
+              start_date TEXT NOT NULL,
+              end_date TEXT NOT NULL,
+              memo TEXT NOT NULL DEFAULT '',
+              created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+            );
+            CREATE TABLE IF NOT EXISTS wedding_trip_plans (
+              id SERIAL PRIMARY KEY,
+              trip_id INTEGER NOT NULL REFERENCES wedding_trips(id) ON DELETE CASCADE,
+              day TEXT NOT NULL,
+              time TEXT,
+              title TEXT NOT NULL,
+              place TEXT NOT NULL DEFAULT '',
+              memo TEXT NOT NULL DEFAULT ''
+            );
+            CREATE INDEX IF NOT EXISTS wedding_trip_plans_trip_idx ON wedding_trip_plans (trip_id);
+            CREATE TABLE IF NOT EXISTS wedding_trip_items (
+              id SERIAL PRIMARY KEY,
+              trip_id INTEGER NOT NULL REFERENCES wedding_trips(id) ON DELETE CASCADE,
+              name TEXT NOT NULL,
+              owner_id INTEGER REFERENCES wedding_members(id) ON DELETE SET NULL,
+              checked BOOLEAN NOT NULL DEFAULT false
+            );
+            CREATE INDEX IF NOT EXISTS wedding_trip_items_trip_idx ON wedding_trip_items (trip_id);
             UPDATE wedding_fixed_costs
               SET start_month = to_char(created_at AT TIME ZONE 'Asia/Seoul', 'YYYY-MM')
               WHERE start_month IS NULL;

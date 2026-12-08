@@ -10,7 +10,7 @@ export default async function WeddingInvitePage({ params }: { params: Promise<{ 
   const { token } = await params;
   const [invite, me] = await Promise.all([getOpenInvite(token), getCurrentMember()]);
   // 이미 이 기기로 들어와 있다면 링크를 다시 열어도 그냥 홈으로 보낸다(링크를 아껴둔다).
-  if (me && (!invite || invite.member?.id === me.id)) redirect("/wedding");
+  if (me && (!invite || invite.member?.id === me.id)) redirect("/wedding/calendar");
   if (!invite) {
     return (
       <div className="flex flex-1 flex-col items-center justify-center px-6 text-center">

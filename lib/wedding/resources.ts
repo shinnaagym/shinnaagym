@@ -1,7 +1,7 @@
 // /api/wedding/[resource] 에서 쓰는 리소스별 입력 검증 + 테이블 매핑(서버 전용).
 // 컬럼 이름은 전부 이 파일의 상수에서만 오므로 SQL에 그대로 넣어도 안전하다.
 import { query } from "../db";
-import { isDateKey, isMonthKey, isTime, todayKST } from "./dates";
+import { diffDays, isDateKey, isMonthKey, isTime, todayKST } from "./dates";
 import { BUDGET_CATEGORIES, DATE_ACCOUNT_CATEGORY, EXPENSE_CATEGORIES, FIXED_CATEGORIES, REPEAT_LABELS, SAVING_KIND_LABELS } from "./types";
 
 type Values = Record<string, string | number | boolean | null>;
@@ -197,6 +197,62 @@ export const RESOURCES: Record<string, ResourceDef> = {
     },
   },
 };
+
+/** 여행 id: 양의 정수(실제 존재 여부는 FK가 막는다). */
+function tripId(v: unknown): number | null {
+  const n = Number(v);
+  return Number.isInteger(n) && n > 0 ? n : null;
+}
+
+Object.assign(RESOURCES, {
+  trips: {
+    table: "wedding_trips",
+    sanitize(b) {
+      const title = text(b.title, 60);
+      if (!title) return { ok: false, error: "여행 이름을 입력해주세요." };
+      if (!isDateKey(b.startDate) || !isDateKey(b.endDate)) return { ok: false, error: "여행 날짜를 확인해주세요." };
+      if (b.endDate < b.startDate) return { ok: false, error: "끝나는 날이 시작하는 날보다 빨라요." };
+      if (diffDays(b.startDate, b.endDate) > 60) return { ok: false, error: "여행 기간은 60일까지 정할 수 있어요." };
+      return {
+        ok: true,
+        values: { title, destination: text(b.destination, 60), start_date: b.startDate, end_date: b.endDate, memo: text(b.memo, 1000) },
+      };
+    },
+  },
+  "trip-plans": {
+    table: "wedding_trip_plans",
+    sanitize(b) {
+      const trip = tripId(b.tripId);
+      if (!trip) return { ok: false, error: "여행을 다시 선택해주세요." };
+      if (!isDateKey(b.day)) return { ok: false, error: "날짜를 골라주세요." };
+      const title = text(b.title, 100);
+      if (!title) return { ok: false, error: "무엇을 할지 입력해주세요." };
+      return {
+        ok: true,
+        values: {
+          trip_id: trip,
+          day: b.day,
+          time: isTime(b.time) ? b.time : null,
+          title,
+          place: text(b.place, 100),
+          memo: text(b.memo, 1000),
+        },
+      };
+    },
+  },
+  "trip-items": {
+    table: "wedding_trip_items",
+    sanitize(b, ids) {
+      const trip = tripId(b.tripId);
+      if (!trip) return { ok: false, error: "여행을 다시 선택해주세요." };
+      const name = text(b.name, 60);
+      if (!name) return { ok: false, error: "준비물 이름을 입력해주세요." };
+      const ownerId = owner(b.ownerId, ids);
+      if (ownerId === undefined) return { ok: false, error: "누가 챙길지 다시 선택해주세요." };
+      return { ok: true, values: { trip_id: trip, name, owner_id: ownerId, checked: b.checked === true } };
+    },
+  },
+} satisfies Record<string, ResourceDef>);
 
 export async function insertRow(table: string, values: Values): Promise<number> {
   const cols = Object.keys(values);

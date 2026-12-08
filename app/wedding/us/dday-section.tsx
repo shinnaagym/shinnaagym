@@ -1,17 +1,13 @@
 "use client";
 
-import Link from "next/link";
 import { useState } from "react";
 import {
   ddayLabel,
   formatDotDate,
   formatLongDate,
-  formatTime,
   anniversaries,
   nextYearlyOccurrence,
   occurrenceInYear,
-  weekdayLabel,
-  type EventOccurrence,
 } from "@/lib/wedding/dates";
 import { EVENT_COLORS, type WeddingDday, type WeddingMember, type WeddingSettings } from "@/lib/wedding/types";
 import {
@@ -25,25 +21,21 @@ import {
   Toggle,
   api,
   inputCls,
-  ownerColor,
-  ownerLabel,
   useMutate,
-} from "./ui";
+} from "../ui";
 
 const EMOJIS = ["💍", "💒", "🎂", "💕", "✈️", "🏠", "🎉", "📌", "👰", "🤵"];
 
 interface Props {
   me: WeddingMember;
-  members: WeddingMember[];
   today: string;
   settings: WeddingSettings;
   ddays: WeddingDday[];
-  upcoming: EventOccurrence[];
 }
 
 type Draft = { id?: number; title: string; date: string; emoji: string; color: string; pinned: boolean; yearly: boolean };
 
-export function HomeView({ me, members, today, settings, ddays, upcoming }: Props) {
+export function DdaySection({ me, today, settings, ddays }: Props) {
   const [draft, setDraft] = useState<Draft | null>(null);
   const { busy, error, setError, run } = useMutate();
 
@@ -102,7 +94,7 @@ export function HomeView({ me, members, today, settings, ddays, upcoming }: Prop
   return (
     <>
       <header className="flex items-center justify-between px-5 pb-1 pt-7">
-        <h1 className="text-[28px] font-bold tracking-tight">디데이</h1>
+        <h1 className="text-[28px] font-bold tracking-tight">우리</h1>
         <span className="rounded-full bg-[#ffb547] px-3 py-1 text-[13px] font-semibold text-white">
           {me.name}님 💕
         </span>
@@ -131,9 +123,9 @@ export function HomeView({ me, members, today, settings, ddays, upcoming }: Prop
           </div>
         )}
         {!settings.startDate && !settings.weddingDate && (
-          <Link href="/wedding/my" className="block rounded-3xl border-2 border-dashed border-[#ffd59a] px-6 py-5 text-[15px] text-[#c27b17]">
-            💡 마이 탭에서 <b>결혼식 날짜</b>와 <b>처음 만난 날</b>을 정해보세요
-          </Link>
+          <a href="#dates" className="block rounded-3xl border-2 border-dashed border-[#ffd59a] px-6 py-5 text-[15px] text-[#c27b17]">
+            💡 아래 <b>우리의 날짜</b>에서 결혼식 날짜와 처음 만난 날을 정해보세요
+          </a>
         )}
 
         <div className="!my-4 h-px bg-[#f0f0f0]" />
@@ -161,7 +153,7 @@ export function HomeView({ me, members, today, settings, ddays, upcoming }: Prop
         </div>
         {inYear.length === 0 ? (
           <p className="rounded-2xl bg-[#f6f7f9] px-4 py-6 text-center text-[14px] text-[#999]">
-            {settings.startDate ? `${year}년에는 디데이가 없어요` : "마이 탭에서 처음 만난 날을 정하면 100일·주년이 자동으로 생겨요"}
+            {settings.startDate ? `${year}년에는 디데이가 없어요` : "아래 우리의 날짜에서 처음 만난 날을 정하면 100일·주년이 자동으로 생겨요"}
           </p>
         ) : (
           <>
@@ -183,39 +175,6 @@ export function HomeView({ me, members, today, settings, ddays, upcoming }: Prop
           </>
         )}
       </div>
-
-      <section className="px-5 pb-4 pt-8">
-        <div className="mb-3 flex items-center justify-between">
-          <h2 className="text-[18px] font-bold">다가오는 일정</h2>
-          <Link href="/wedding/calendar" className="text-[14px] text-[#999]">
-            캘린더 ›
-          </Link>
-        </div>
-        {upcoming.length === 0 ? (
-          <p className="rounded-2xl bg-[#f6f7f9] px-4 py-5 text-center text-[14px] text-[#999]">
-            30일 안에 잡힌 일정이 없어요
-          </p>
-        ) : (
-          <ul className="space-y-2">
-            {upcoming.map((o) => (
-              <li key={`${o.event.id}-${o.start}`} className="flex items-center gap-3 rounded-2xl bg-[#f6f7f9] px-4 py-3">
-                <span
-                  className="h-9 w-1.5 shrink-0 rounded-full"
-                  style={{ background: o.event.color ?? ownerColor(o.event.ownerId, members) }}
-                />
-                <div className="min-w-0 flex-1">
-                  <div className="truncate text-[15px] font-medium">{o.event.title}</div>
-                  <div className="text-[13px] text-[#888]">
-                    {Number(o.start.slice(5, 7))}/{Number(o.start.slice(8))}({weekdayLabel(o.start)}){" "}
-                    {o.event.allDay ? "하루종일" : formatTime(o.event.startTime!)} · {ownerLabel(o.event.ownerId, members, me.id)}
-                  </div>
-                </div>
-                <span className="text-[13px] font-semibold text-[#ff9f1c]">{ddayLabel(o.start, today)}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
 
       <Fab
         label="디데이 추가"

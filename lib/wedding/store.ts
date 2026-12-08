@@ -16,6 +16,9 @@ import {
   type SavingKind,
   type WeddingSaving,
   type WeddingSettings,
+  type WeddingTrip,
+  type WeddingTripItem,
+  type WeddingTripPlan,
 } from "./types";
 
 export function nameKey(name: string): string {
@@ -372,6 +375,48 @@ export async function listBudgetItems(): Promise<WeddingBudgetItem[]> {
     dueDate: r.due_date,
     memo: r.memo,
   }));
+}
+// ── 여행 ──────────────────────────────────────────────────────────────────
+
+function toTrip(r: any): WeddingTrip {
+  return {
+    id: r.id,
+    title: r.title,
+    destination: r.destination,
+    startDate: r.start_date,
+    endDate: r.end_date,
+    memo: r.memo,
+    itemCount: Number(r.item_count ?? 0),
+    checkedCount: Number(r.checked_count ?? 0),
+  };
+}
+
+const TRIP_SELECT = `SELECT t.*,
+  (SELECT count(*) FROM wedding_trip_items i WHERE i.trip_id = t.id) AS item_count,
+  (SELECT count(*) FROM wedding_trip_items i WHERE i.trip_id = t.id AND i.checked) AS checked_count
+  FROM wedding_trips t`;
+
+export async function listTrips(): Promise<WeddingTrip[]> {
+  const { rows } = await query<any>(`${TRIP_SELECT} ORDER BY t.start_date, t.id`);
+  return rows.map(toTrip);
+}
+
+export async function getTrip(id: number): Promise<WeddingTrip | null> {
+  const { rows } = await query<any>(`${TRIP_SELECT} WHERE t.id = $1`, [id]);
+  return rows[0] ? toTrip(rows[0]) : null;
+}
+
+export async function listTripPlans(tripId: number): Promise<WeddingTripPlan[]> {
+  const { rows } = await query<any>(
+    `SELECT * FROM wedding_trip_plans WHERE trip_id = $1 ORDER BY day, time NULLS FIRST, id`,
+    [tripId],
+  );
+  return rows.map((r) => ({ id: r.id, tripId: r.trip_id, day: r.day, time: r.time, title: r.title, place: r.place, memo: r.memo }));
+}
+
+export async function listTripItems(tripId: number): Promise<WeddingTripItem[]> {
+  const { rows } = await query<any>(`SELECT * FROM wedding_trip_items WHERE trip_id = $1 ORDER BY id`, [tripId]);
+  return rows.map((r) => ({ id: r.id, tripId: r.trip_id, name: r.name, ownerId: r.owner_id, checked: r.checked }));
 }
 /* eslint-enable @typescript-eslint/no-explicit-any */
 

@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { MEMBER_COLORS, type WeddingInvite, type WeddingMember, type WeddingSettings } from "@/lib/wedding/types";
-import { ErrorText, PageHeader, api, inputCls, useMutate } from "../ui";
+import { ErrorText, api, inputCls, useMutate } from "../ui";
 import { PushCard } from "./push-card";
 
 interface Props {
@@ -14,9 +14,9 @@ interface Props {
   origin: string;
 }
 
-function Card({ title, children }: { title: string; children: React.ReactNode }) {
+function Card({ id, title, children }: { id?: string; title: string; children: React.ReactNode }) {
   return (
-    <section className="rounded-3xl bg-[#f6f7f9] p-5">
+    <section id={id} className="scroll-mt-4 rounded-3xl bg-[#f6f7f9] p-5">
       <h2 className="mb-3 text-[16px] font-bold">{title}</h2>
       {children}
     </section>
@@ -25,7 +25,7 @@ function Card({ title, children }: { title: string; children: React.ReactNode })
 
 const smallBtn = "rounded-xl bg-[#ffb547] px-4 py-2.5 text-[14px] font-semibold text-white disabled:opacity-50";
 
-export function MyView({ me, members, invites, settings, origin }: Props) {
+export function SettingsSection({ me, members, invites, settings, origin }: Props) {
   const router = useRouter();
   const { busy, error, run } = useMutate();
   const [copied, setCopied] = useState("");
@@ -56,9 +56,9 @@ export function MyView({ me, members, invites, settings, origin }: Props) {
 
   return (
     <>
-      <PageHeader title="마이" sub={`${me.name}님으로 로그인 중`} />
-      <div className="space-y-4 px-5 pb-28 pt-2">
-        <Card title="💒 우리의 날짜">
+      <div className="space-y-4 px-5 pb-28 pt-10">
+        <h2 className="px-1 text-[18px] font-bold">설정</h2>
+        <Card id="dates" title="💒 우리의 날짜">
           <label className="mb-1 block text-[13px] text-[#888]">결혼식 날짜</label>
           <input type="date" className={`${inputCls} bg-white`} value={weddingDate} onChange={(e) => setWeddingDate(e.target.value)} />
           <label className="mb-1 mt-3 block text-[13px] text-[#888]">처음 만난 날 (D+ 계산)</label>
