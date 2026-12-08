@@ -113,8 +113,9 @@ export function CalendarView({ me, members, events, ddays, weddingDate, startDat
     const ok = await run(async () => {
       if (draft.id) await api("PUT", "/api/wedding/events", body);
       else await api("POST", "/api/wedding/events", body);
-      // "같은 일정 만들기": 저장한 일정을 다른 대상에게도 똑같이 하나 더 만든다.
-      if (duplicate && !draft.id) {
+      // "같은 일정 만들기": 저장한 일정을 다른 사람에게도 똑같이 하나 더 만든다.
+      // '우리' 일정은 이미 둘이 함께 보는 일정이라 복사하지 않는다.
+      if (duplicate && !draft.id && draft.ownerId !== null) {
         const others = members.filter((m) => m.id !== draft.ownerId).map((m) => m.id);
         for (const ownerId of others) await api("POST", "/api/wedding/events", { ...body, ownerId });
       }
@@ -199,7 +200,12 @@ export function CalendarView({ me, members, events, ddays, weddingDate, startDat
                 {items.slice(0, mark ? 2 : 3).map((o) => (
                   <span
                     key={`${o.event.id}-${o.start}`}
-                    className="mt-0.5 truncate rounded px-1 text-[10px] leading-4 text-white"
+                    className={`mt-0.5 rounded px-1 text-[10px] text-white ${
+                      // 그날 일정이 하나뿐이면 이름이 다 보이도록 줄바꿈(칸 높이만큼)
+                      items.length === 1
+                        ? `break-all py-px leading-[13px] ${mark ? "line-clamp-3" : "line-clamp-4"}`
+                        : "truncate leading-4"
+                    }`}
                     style={{ background: o.event.color ?? ownerColor(o.event.ownerId, members) }}
                   >
                     {o.event.title}
@@ -358,7 +364,7 @@ export function CalendarView({ me, members, events, ddays, weddingDate, startDat
                   ))}
                 </div>
               </Row>
-              {!draft.id && members.length > 1 && (
+              {!draft.id && members.length > 1 && draft.ownerId !== null && (
                 <Row icon="👯" label="같은 일정 만들기">
                   <Toggle
                     label="같은 일정 만들기"
@@ -368,7 +374,7 @@ export function CalendarView({ me, members, events, ddays, weddingDate, startDat
                 </Row>
               )}
             </div>
-            {draft.duplicate && (
+            {draft.duplicate && draft.ownerId !== null && (
               <p className="-mt-1 pl-9 text-[13px] text-[#999]">선택한 사람 말고 다른 사람 캘린더에도 똑같이 만들어요.</p>
             )}
             <Label>메모</Label>
