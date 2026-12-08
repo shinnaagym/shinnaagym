@@ -5,7 +5,6 @@ import { getPaymentTotalsForMonth, listExpensesByMonth } from "./expenses";
 import { listPayrollRecords } from "./payroll";
 import type { PayrollResult } from "./payroll/calculate";
 import { isRegularPayScale } from "./payroll/config";
-import { computeIncomeTaxBreakdown, type IncomeTaxBreakdown } from "./income-tax";
 
 const VAT_RATE = 0.1; // 부가가치세: 카드 매출의 10%
 const SEVERANCE_RATE = 0.0833; // 퇴직금 예비비: 정직원 급여의 8.33%(1/12 근사치)
@@ -175,24 +174,22 @@ export interface MonthlySettlementResult {
   regularPayrollGross: number;
   socialInsuranceTotal: number;
   remainingSessionValue: number;
-  incomeTaxBreakdown: IncomeTaxBreakdown;
   deposits: Record<ReserveType, number>;
 }
 
-/** "이번 달 정산" — 그 달의 매출·지출·급여·잔여 세션 가치를 바탕으로 저수지별
-    당월 적립액을 계산해 저장한다. source='monthly_settlement'인
-    기존 행을 먼저 지우고 다시 넣기 때문에(멱등) 그 달 데이터가 나중에
-    수정돼도(지출 추가 등) 버튼을 다시 눌러 재계산할 수 있다 — 대표가 수동으로
-    기록한 적립/차감(source='manual')은 건드리지 않는다. */
+/** 그 달의 매출·지출·급여·잔여 세션 가치를 바탕으로 저수지별 당월 적립액을
+    계산해 저장한다. source='monthly_settlement'인 기존 행을 먼저 지우고
+    다시 넣기 때문에(멱등) 지출이 나중에 추가/삭제돼도 다시 호출하면 자동으로
+    재계산된다. 가계부 화면을 열 때마다(app/api/admin/reserves/route.ts)
+    자동으로 호출돼, 예전처럼 "정산" 버튼을 따로 눌러야 하는 단계가 없다 —
+    대표가 수동으로 기록한 적립/차감(source='manual')은 건드리지 않는다. */
 export async function runMonthlySettlement(yearMonth: string): Promise<MonthlySettlementResult> {
-  const [paymentTotals, expenses, payrollRecords, remainingSessionValue, incomeTaxBreakdown] =
-    await Promise.all([
-      getPaymentTotalsForMonth(yearMonth),
-      listExpensesByMonth(yearMonth),
-      listPayrollRecords({ yearMonth }),
-      getRemainingSessionValue(),
-      computeIncomeTaxBreakdown(yearMonth),
-    ]);
+  const [paymentTotals, expenses, payrollRecords, remainingSessionValue] = await Promise.all([
+    getPaymentTotalsForMonth(yearMonth),
+    listExpensesByMonth(yearMonth),
+    listPayrollRecords({ yearMonth }),
+    getRemainingSessionValue(),
+  ]);
 
   const revenue = paymentTotals.card + paymentTotals.transfer;
   const expenseTotal = expenses.reduce((sum, e) => sum + e.amount * e.quantity, 0);
@@ -211,15 +208,14 @@ export async function runMonthlySettlement(yearMonth: string): Promise<MonthlySe
 
   const deposits: Record<ReserveType, number> = {
     vat: round(paymentTotals.card * VAT_RATE),
-    income_tax: incomeTaxBreakdown.reserveAmount,
     severance: round(regularPayrollGross * SEVERANCE_RATE),
     social_insurance: round(socialInsuranceTotal),
     depreciation: round(revenue * DEPRECIATION_RATE),
   };
 
   // reserve_type도 함께 걸러서, 과거에는 자동 정산 대상이었지만 지금은 더
-  // 이상 RESERVE_TYPE_OPTIONS에 없는 유형(예: 환불 방어금)의 기존 기록은
-  // 재정산 때 건드리지 않고 그대로 남겨둔다.
+  // 이상 RESERVE_TYPE_OPTIONS에 없는 유형(예: 환불 방어금, 종합소득세)의
+  // 기존 기록은 재정산 때 건드리지 않고 그대로 남겨둔다.
   await query(
     `DELETE FROM reserve_transactions
      WHERE year_month = $1 AND source = 'monthly_settlement' AND reserve_type = ANY($2)`,
@@ -240,7 +236,6 @@ export async function runMonthlySettlement(yearMonth: string): Promise<MonthlySe
     regularPayrollGross,
     socialInsuranceTotal,
     remainingSessionValue,
-    incomeTaxBreakdown,
     deposits,
   };
 }
@@ -248,51 +243,49 @@ export async function runMonthlySettlement(yearMonth: string): Promise<MonthlySe
 export interface OwnerProfitEstimate {
   /** 매출(부가가치세 제외). */
   revenueExVat: number;
-  /** 월세·관리비·소모품·마케팅비·카드 수수료 합계(급여 제외 운영비). */
+  /** 그 달 지출 목록(고정비 자동 반영분 포함) 합계. */
   operatingExpense: number;
   /** 그 달 전 직원(정직원·팀장·프리랜서) 급여 총지급액 합계. */
   payrollTotal: number;
-  /** 사업소득(세전) = 매출(VAT 제외) − 운영비 − 전 직원 급여. */
+  /** 사업소득(세전) = 매출(VAT 제외) − 지출 − 전 직원 급여. */
   businessIncome: number;
-  /** 종합소득세 예비비(이번 달분, computeIncomeTaxBreakdown과 동일 기준). */
-  incomeTaxReserve: number;
   /** 퇴직금 예비비(이번 달분, isRegularPayScale 급여 × SEVERANCE_RATE). */
   severanceReserve: number;
   /** 감가상각비 예비비(이번 달분, 매출 × DEPRECIATION_RATE). */
   depreciationReserve: number;
-  /** 대표가 실제로 가져갈 수 있는 예상 월순수익 = 사업소득 − 종합소득세·퇴직금·
-      감가상각비 예비비. 부가가치세는 이미 매출에서 제외됐고, 4대보험(직원
-      부담분)은 이미 급여 총지급액 안에 포함돼 있어 따로 빼지 않는다(중복
-      차감 방지). */
+  /** 대표가 실제로 가져갈 수 있는 예상 월순수익 = 사업소득 − 퇴직금·감가상각비
+      예비비. 부가가치세는 이미 매출에서 제외됐고, 4대보험(직원 부담분)은
+      이미 급여 총지급액 안에 포함돼 있어 따로 빼지 않는다(중복 차감 방지). */
   expectedOwnerProfit: number;
 }
 
-/** "대표가 받는 예상 월순수익" — 가계부 대시보드에 상시 표시한다. "이번 달
-    정산" 버튼을 누르지 않아도 항상 그 달 최신 매출·지출·급여 데이터로
-    즉시 계산한다(저장된 저수지 적립 내역에 의존하지 않음 — 매번 "정산"을
-    눌러야만 최신값이 보이는 혼란을 피하기 위함). computeIncomeTaxBreakdown과
-    runMonthlySettlement이 쓰는 것과 동일한 요율·계산식을 그대로 재사용해,
-    화면에 보이는 다른 숫자들과 항상 일치한다. */
+/** "대표가 받는 예상 월순수익" — 가계부 대시보드에 상시 표시한다. runMonthlySettlement과
+    마찬가지로 가계부 화면을 열 때마다 자동으로 그 달 최신 매출·지출·급여
+    데이터로 즉시 계산한다(저장된 저수지 적립 내역에 의존하지 않음). */
 export async function computeExpectedOwnerProfit(yearMonth: string): Promise<OwnerProfitEstimate> {
-  const [breakdown, paymentTotals, payrollRecords] = await Promise.all([
-    computeIncomeTaxBreakdown(yearMonth),
+  const [paymentTotals, expenses, payrollRecords] = await Promise.all([
     getPaymentTotalsForMonth(yearMonth),
+    listExpensesByMonth(yearMonth),
     listPayrollRecords({ yearMonth }),
   ]);
 
   const revenue = paymentTotals.card + paymentTotals.transfer;
-  const operatingExpense = breakdown.totalExpense - breakdown.payroll;
+  const revenueExVat = round(paymentTotals.card / (1 + VAT_RATE)) + paymentTotals.transfer;
+  const operatingExpense = expenses.reduce((sum, e) => sum + e.amount * e.quantity, 0);
+  const payrollTotal = payrollRecords.reduce(
+    (sum, r) => sum + (r.result as PayrollResult).grossPay,
+    0,
+  );
+  const businessIncome = revenueExVat - operatingExpense - payrollTotal;
   const severanceReserve = round(sumRegularPayScaleGross(payrollRecords) * SEVERANCE_RATE);
   const depreciationReserve = round(revenue * DEPRECIATION_RATE);
-  const expectedOwnerProfit =
-    breakdown.businessIncome - breakdown.reserveAmount - severanceReserve - depreciationReserve;
+  const expectedOwnerProfit = businessIncome - severanceReserve - depreciationReserve;
 
   return {
-    revenueExVat: breakdown.revenueExVat,
+    revenueExVat,
     operatingExpense,
-    payrollTotal: breakdown.payroll,
-    businessIncome: breakdown.businessIncome,
-    incomeTaxReserve: breakdown.reserveAmount,
+    payrollTotal,
+    businessIncome,
     severanceReserve,
     depreciationReserve,
     expectedOwnerProfit,
