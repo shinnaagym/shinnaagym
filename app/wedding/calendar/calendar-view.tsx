@@ -22,7 +22,9 @@ import {
   type WeddingMember,
 } from "@/lib/wedding/types";
 import {
+  CardButton,
   DeleteButton,
+  Linkify,
   ErrorText,
   Fab,
   Label,
@@ -245,8 +247,7 @@ export function CalendarView({ me, members, events, ddays, trips, weddingDate, s
           <ul className="space-y-2">
             {dayItems.map((o) => (
               <li key={`${o.event.id}-${o.start}`}>
-                <button
-                  type="button"
+                <CardButton
                   onClick={() => {
                     setError("");
                     setDraft({ ...o.event, duplicate: false });
@@ -267,7 +268,7 @@ export function CalendarView({ me, members, events, ddays, trips, weddingDate, s
                     </div>
                     {o.event.memo && (
                       <p className="mt-1.5 whitespace-pre-wrap break-words border-t border-[#e8e9ec] pt-1.5 text-[13px] leading-relaxed text-[#666]">
-                        {o.event.memo}
+                        <Linkify text={o.event.memo} />
                       </p>
                     )}
                   </div>
@@ -277,7 +278,7 @@ export function CalendarView({ me, members, events, ddays, trips, weddingDate, s
                   >
                     {ownerLabel(o.event.ownerId, members, me.id)}
                   </span>
-                </button>
+                </CardButton>
               </li>
             ))}
           </ul>
