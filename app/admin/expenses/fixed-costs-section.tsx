@@ -35,7 +35,6 @@ export function FixedCostsSection({ onChanged }: { onChanged: () => void }) {
     void (async () => {
       await load();
     })();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   async function handleAdd() {
