@@ -244,10 +244,10 @@ export function CalendarView({ me, members, events, ddays, weddingDate, startDat
                     setError("");
                     setDraft({ ...o.event, duplicate: false });
                   }}
-                  className="flex w-full items-center gap-3 rounded-2xl bg-[#f6f7f9] px-4 py-3 text-left"
+                  className="flex w-full items-start gap-3 rounded-2xl bg-[#f6f7f9] px-4 py-3 text-left"
                 >
                   <span
-                    className="h-10 w-1.5 shrink-0 rounded-full"
+                    className="min-h-10 w-1.5 shrink-0 self-stretch rounded-full"
                     style={{ background: o.event.color ?? ownerColor(o.event.ownerId, members) }}
                   />
                   <div className="min-w-0 flex-1">
@@ -258,9 +258,14 @@ export function CalendarView({ me, members, events, ddays, weddingDate, startDat
                         : `${formatTime(o.event.startTime!)} ~ ${formatTime(o.event.endTime!)}`}
                       {o.event.repeat !== "none" && ` · ${REPEAT_LABELS[o.event.repeat]}`}
                     </div>
+                    {o.event.memo && (
+                      <p className="mt-1.5 whitespace-pre-wrap break-words border-t border-[#e8e9ec] pt-1.5 text-[13px] leading-relaxed text-[#666]">
+                        {o.event.memo}
+                      </p>
+                    )}
                   </div>
                   <span
-                    className="rounded-full px-2.5 py-1 text-[12px] font-semibold text-white"
+                    className="mt-1.5 shrink-0 rounded-full px-2.5 py-1 text-[12px] font-semibold text-white"
                     style={{ background: ownerColor(o.event.ownerId, members) }}
                   >
                     {ownerLabel(o.event.ownerId, members, me.id)}
