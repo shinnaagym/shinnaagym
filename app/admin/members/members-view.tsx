@@ -575,8 +575,6 @@ export function MembersView({
 
   return (
     <div>
-      <WaitlistSection entries={waitlist} onChanged={refresh} />
-
       <div className="flex items-center gap-3 flex-wrap mb-3 text-xs">
         <span className="rounded-full bg-ink/10 text-ink px-3 py-1 font-medium" title="전체 회원">
           총 {typeStats.total}명
@@ -976,6 +974,8 @@ export function MembersView({
         }
         onChanged={refresh}
       />
+
+      <WaitlistSection entries={waitlist} onChanged={refresh} />
 
       {showCreate && (
         <CreateMemberModal

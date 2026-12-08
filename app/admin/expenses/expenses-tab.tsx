@@ -33,8 +33,64 @@ export function ExpensesTab({
   const [submitting, setSubmitting] = useState(false);
   const [deletingId, setDeletingId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [editItem, setEditItem] = useState("");
+  const [editAmount, setEditAmount] = useState("");
+  const [editQuantity, setEditQuantity] = useState("1");
+  const [editNote, setEditNote] = useState("");
+  const [savingId, setSavingId] = useState<number | null>(null);
 
   const total = expenses.reduce((sum, e) => sum + e.amount * e.quantity, 0);
+
+  function startEdit(e: ExpenseRow) {
+    setError(null);
+    setEditingId(e.id);
+    setEditItem(e.item);
+    setEditAmount(String(e.amount));
+    setEditQuantity(String(e.quantity));
+    setEditNote(e.note);
+  }
+
+  function cancelEdit() {
+    setEditingId(null);
+  }
+
+  async function saveEdit(id: number) {
+    const trimmedItem = editItem.trim();
+    const amountNum = Number(editAmount);
+    const quantityNum = Number(editQuantity) || 1;
+    if (!trimmedItem) {
+      setError("지출 내역을 입력해주세요.");
+      return;
+    }
+    if (!editAmount || !Number.isFinite(amountNum) || amountNum < 0) {
+      setError("금액을 입력해주세요.");
+      return;
+    }
+    setSavingId(id);
+    setError(null);
+    try {
+      const res = await fetch(`/api/admin/expenses/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          item: trimmedItem,
+          amount: amountNum,
+          quantity: quantityNum,
+          note: editNote.trim(),
+        }),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        setError(data.error ?? "수정에 실패했어요.");
+        return;
+      }
+      setEditingId(null);
+      onChanged();
+    } finally {
+      setSavingId(null);
+    }
+  }
 
   async function handleAdd() {
     const trimmedItem = item.trim();
@@ -159,6 +215,7 @@ export function ExpensesTab({
       </div>
 
       <h2 className="font-display text-base mb-3">이번 달 지출 목록</h2>
+      {editingId != null && error && <p className="text-xs text-coral mb-2">{error}</p>}
       {loading ? (
         <div className="rounded-2xl bg-white border border-line/60 px-5 py-8 text-center text-ink/40 text-sm">
           불러오는 중...
@@ -181,34 +238,98 @@ export function ExpensesTab({
               </tr>
             </thead>
             <tbody>
-              {expenses.map((e) => (
-                <tr key={e.id} className="border-b border-line/40 last:border-0">
-                  <td className="px-4 py-2.5">
-                    {e.item}
-                    {e.fixed_cost_id != null && (
-                      <span className="ml-1.5 rounded-full bg-line/40 text-ink/50 px-1.5 py-0.5 text-[10px]">
-                        고정비
-                      </span>
-                    )}
-                  </td>
-                  <td className="px-4 py-2.5 text-right whitespace-nowrap">{formatWon(e.amount)}</td>
-                  <td className="px-4 py-2.5 text-right">{e.quantity}</td>
-                  <td className="px-4 py-2.5 text-right whitespace-nowrap font-medium">
-                    {formatWon(e.amount * e.quantity)}
-                  </td>
-                  <td className="px-4 py-2.5 text-ink/60">{e.note}</td>
-                  <td className="px-4 py-2.5 text-right">
-                    <button
-                      type="button"
-                      onClick={() => handleDelete(e.id)}
-                      disabled={deletingId === e.id}
-                      className="text-xs text-coral hover:opacity-70 disabled:opacity-50 whitespace-nowrap"
-                    >
-                      {deletingId === e.id ? "삭제 중..." : "삭제"}
-                    </button>
-                  </td>
-                </tr>
-              ))}
+              {expenses.map((e) => {
+                const isEditing = editingId === e.id;
+                if (isEditing) {
+                  return (
+                    <tr key={e.id} className="border-b border-line/40 last:border-0 bg-bone/20">
+                      <td className="px-4 py-2.5">
+                        <input
+                          value={editItem}
+                          onChange={(ev) => setEditItem(ev.target.value)}
+                          className="w-full min-w-[120px] rounded-md border border-line px-2 py-1 text-sm outline-none focus:border-coral"
+                        />
+                      </td>
+                      <td className="px-4 py-2.5 text-right">
+                        <input
+                          type="number"
+                          inputMode="numeric"
+                          value={editAmount}
+                          onChange={(ev) => setEditAmount(ev.target.value)}
+                          className="w-24 rounded-md border border-line px-2 py-1 text-sm text-right outline-none focus:border-coral"
+                        />
+                      </td>
+                      <td className="px-4 py-2.5 text-right">
+                        <input
+                          type="number"
+                          inputMode="numeric"
+                          value={editQuantity}
+                          onChange={(ev) => setEditQuantity(ev.target.value)}
+                          className="w-14 rounded-md border border-line px-2 py-1 text-sm text-right outline-none focus:border-coral"
+                        />
+                      </td>
+                      <td className="px-4 py-2.5 text-right whitespace-nowrap font-medium">
+                        {formatWon((Number(editAmount) || 0) * (Number(editQuantity) || 1))}
+                      </td>
+                      <td className="px-4 py-2.5">
+                        <input
+                          value={editNote}
+                          onChange={(ev) => setEditNote(ev.target.value)}
+                          className="w-full min-w-[100px] rounded-md border border-line px-2 py-1 text-sm outline-none focus:border-coral"
+                        />
+                      </td>
+                      <td className="px-4 py-2.5 text-right whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={() => saveEdit(e.id)}
+                          disabled={savingId === e.id}
+                          className="text-xs text-coral hover:opacity-70 disabled:opacity-50 mr-2"
+                        >
+                          {savingId === e.id ? "저장 중..." : "저장"}
+                        </button>
+                        <button type="button" onClick={cancelEdit} className="text-xs text-ink/40 hover:text-ink">
+                          취소
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                }
+                return (
+                  <tr key={e.id} className="border-b border-line/40 last:border-0">
+                    <td className="px-4 py-2.5">
+                      {e.item}
+                      {e.fixed_cost_id != null && (
+                        <span className="ml-1.5 rounded-full bg-line/40 text-ink/50 px-1.5 py-0.5 text-[10px]">
+                          고정비
+                        </span>
+                      )}
+                    </td>
+                    <td className="px-4 py-2.5 text-right whitespace-nowrap">{formatWon(e.amount)}</td>
+                    <td className="px-4 py-2.5 text-right">{e.quantity}</td>
+                    <td className="px-4 py-2.5 text-right whitespace-nowrap font-medium">
+                      {formatWon(e.amount * e.quantity)}
+                    </td>
+                    <td className="px-4 py-2.5 text-ink/60">{e.note}</td>
+                    <td className="px-4 py-2.5 text-right whitespace-nowrap">
+                      <button
+                        type="button"
+                        onClick={() => startEdit(e)}
+                        className="text-xs text-ink/40 hover:text-coral mr-2"
+                      >
+                        수정
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDelete(e.id)}
+                        disabled={deletingId === e.id}
+                        className="text-xs text-coral hover:opacity-70 disabled:opacity-50"
+                      >
+                        {deletingId === e.id ? "삭제 중..." : "삭제"}
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
             <tfoot>
               <tr>

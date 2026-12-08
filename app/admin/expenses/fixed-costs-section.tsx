@@ -17,6 +17,7 @@ export function FixedCostsSection({ onChanged }: { onChanged: () => void }) {
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<number | null>(null);
+  const [editName, setEditName] = useState("");
   const [editAmount, setEditAmount] = useState("");
   const [savingId, setSavingId] = useState<number | null>(null);
 
@@ -86,12 +87,19 @@ export function FixedCostsSection({ onChanged }: { onChanged: () => void }) {
   }
 
   function startEdit(fc: FixedCostRow) {
+    setError(null);
     setEditingId(fc.id);
+    setEditName(fc.name);
     setEditAmount(String(fc.amount));
   }
 
   async function saveEdit(id: number) {
+    const trimmedName = editName.trim();
     const amountNum = Number(editAmount);
+    if (!trimmedName) {
+      setError("이름을 입력해주세요.");
+      return;
+    }
     if (!editAmount || !Number.isFinite(amountNum) || amountNum < 0) {
       setError("금액을 입력해주세요.");
       return;
@@ -102,7 +110,7 @@ export function FixedCostsSection({ onChanged }: { onChanged: () => void }) {
       const res = await fetch(`/api/admin/fixed-costs/${id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ amount: amountNum }),
+        body: JSON.stringify({ name: trimmedName, amount: amountNum }),
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
@@ -151,7 +159,15 @@ export function FixedCostsSection({ onChanged }: { onChanged: () => void }) {
                 fc.active ? "" : "opacity-50",
               ].join(" ")}
             >
-              <span className="min-w-0 truncate">{fc.name}</span>
+              {editingId === fc.id ? (
+                <input
+                  value={editName}
+                  onChange={(e) => setEditName(e.target.value)}
+                  className="min-w-0 flex-1 rounded-md border border-line px-2 py-1 text-xs outline-none focus:border-coral"
+                />
+              ) : (
+                <span className="min-w-0 truncate">{fc.name}</span>
+              )}
               <div className="flex items-center gap-1.5 shrink-0">
                 {editingId === fc.id ? (
                   <>
