@@ -1,5 +1,7 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse, after } from "next/server";
 import { UNAUTHORIZED, apiMember, fail, readBody } from "@/lib/wedding/api";
+import { sendToMembers } from "@/lib/wedding/push";
+import { activityMessage } from "@/lib/wedding/reminders";
 import { RESOURCES, deleteRow, insertRow, updateRow } from "@/lib/wedding/resources";
 import { listMembers } from "@/lib/wedding/store";
 
@@ -11,13 +13,24 @@ async function resolve(ctx: Ctx) {
 }
 
 export async function POST(req: NextRequest, ctx: Ctx) {
-  if (!(await apiMember())) return UNAUTHORIZED();
+  const me = await apiMember();
+  if (!me) return UNAUTHORIZED();
   const def = await resolve(ctx);
   if (!def) return fail("없는 항목입니다.", 404);
   const ids = (await listMembers()).map((m) => m.id);
   const r = def.sanitize(await readBody(req), ids);
   if (!r.ok) return fail(r.error);
   const id = await insertRow(def.table, r.values);
+  // 응답을 보낸 뒤 상대방 휴대폰으로 알림(실패해도 저장에는 영향 없음).
+  const msg = activityMessage((await ctx.params).resource, r.values, me.name);
+  const others = ids.filter((x) => x !== me.id);
+  if (msg && others.length > 0) {
+    after(() =>
+      sendToMembers(others, { ...msg, tag: `activity-${id}` }, "activity").catch((e) =>
+        console.error("[wedding push] activity", e),
+      ),
+    );
+  }
   return NextResponse.json({ id }, { status: 201 });
 }
 

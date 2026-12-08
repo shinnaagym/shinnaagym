@@ -134,7 +134,7 @@ const SEED_HOLIDAYS_2027: Array<[string, string]> = [
 // 무거운 CREATE/ALTER 블록 전체는 건너뛴다. 아래 마이그레이션 내용을 바꿀
 // 때는(컬럼/인덱스 추가 등) 반드시 이 숫자를 올려야 다음 콜드 스타트에서
 // 실제로 적용된다.
-const SCHEMA_VERSION = 63;
+const SCHEMA_VERSION = 64;
 
 function runFullMigration(): Promise<void> {
   return getPool()
@@ -1115,6 +1115,23 @@ function runFullMigration(): Promise<void> {
             -- 고정비가 어느 달부터 나갔는지(YYYY-MM). NULL이면 처음부터 계속 반영.
             -- 연간 보기에서 등록 전 달까지 고정비가 잡히지 않게 하려고 둔다.
             ALTER TABLE wedding_fixed_costs ADD COLUMN IF NOT EXISTS start_month TEXT;
+            -- 휴대폰 푸시 알림(웹 푸시). 기기(브라우저)마다 구독 하나. 구성원별로
+            -- 디데이/일정/상대방 기록 알림을 켜고 끌 수 있다. wedding_push_log는
+            -- 매일 아침 알림이 크론 중복 호출로 두 번 가지 않게 막는 용도.
+            CREATE TABLE IF NOT EXISTS wedding_push_subs (
+              endpoint TEXT PRIMARY KEY,
+              member_id INTEGER NOT NULL REFERENCES wedding_members(id) ON DELETE CASCADE,
+              p256dh TEXT NOT NULL,
+              auth TEXT NOT NULL,
+              created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+            );
+            ALTER TABLE wedding_members ADD COLUMN IF NOT EXISTS notify_dday BOOLEAN NOT NULL DEFAULT true;
+            ALTER TABLE wedding_members ADD COLUMN IF NOT EXISTS notify_event BOOLEAN NOT NULL DEFAULT true;
+            ALTER TABLE wedding_members ADD COLUMN IF NOT EXISTS notify_activity BOOLEAN NOT NULL DEFAULT true;
+            CREATE TABLE IF NOT EXISTS wedding_push_log (
+              key TEXT PRIMARY KEY,
+              sent_at TIMESTAMPTZ NOT NULL DEFAULT now()
+            );
             UPDATE wedding_fixed_costs
               SET start_month = to_char(created_at AT TIME ZONE 'Asia/Seoul', 'YYYY-MM')
               WHERE start_month IS NULL;

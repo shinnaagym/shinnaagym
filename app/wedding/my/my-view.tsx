@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { MEMBER_COLORS, type WeddingInvite, type WeddingMember, type WeddingSettings } from "@/lib/wedding/types";
 import { ErrorText, PageHeader, api, inputCls, useMutate } from "../ui";
+import { PushCard } from "./push-card";
 
 interface Props {
   me: WeddingMember;
@@ -166,6 +167,8 @@ export function MyView({ me, members, invites, settings, origin }: Props) {
             )}
           </div>
         </Card>
+
+        <PushCard />
 
         <Card title="🙂 내 정보">
           <label className="mb-1 block text-[13px] text-[#888]">이름 (로그인할 때 써요)</label>
