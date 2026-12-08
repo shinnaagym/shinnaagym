@@ -1762,10 +1762,13 @@ export async function getDashboardOverview(yearMonth: string): Promise<Dashboard
   const [monthStart, monthEnd] = monthKeyRange(yearMonth);
   const [totalMembers, revenue, sessionStats, firstPurchaseByMember, reRegistered, consultations] =
     await Promise.all([
-      // 코치별 성과 표의 "담당 회원" 합계와 일치하도록, 상담 단계의 리드와
-      // 소프트 삭제된 회원은 제외하고, 현재 활성화된(퇴원 처리되지 않은) 회원만 센다.
+      // 코치별 성과 표의 "담당 회원" 합계, 회원 관리 화면의 필터 목록과 일치하도록,
+      // 상담 단계의 리드와 소프트 삭제된 회원은 제외하고, 현재 활성화된(퇴원 처리되지
+      // 않은) 회원만 세되, 2:1 짝은 한 쌍을 한 명으로만(먼저 등록된 쪽만) 센다.
       query<{ count: string }>(
-        `SELECT COUNT(*) as count FROM members WHERE deleted_at IS NULL AND is_lead = false AND status = 'active'`,
+        `SELECT COUNT(*) as count FROM members
+         WHERE deleted_at IS NULL AND is_lead = false AND status = 'active'
+           AND (duo_partner_id IS NULL OR duo_partner_id > id)`,
       ),
       query<{ payment_method: PaymentMethod; revenue: string }>(
         `SELECT payment_method, COALESCE(SUM(price), 0) as revenue FROM packages
