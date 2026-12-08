@@ -2,7 +2,7 @@
   "name": "종수진♥️",
   "short_name": "종수진♥️",
   "description": "종수진의 결혼 준비 · 캘린더 · 가계부",
-  "start_url": "/wedding",
+  "start_url": "/wedding/calendar",
   "scope": "/wedding",
   "display": "standalone",
   "background_color": "#ffffff",

@@ -95,6 +95,35 @@ export interface WeddingBudgetItem {
   memo: string;
 }
 
+export interface WeddingTrip {
+  id: number;
+  title: string;
+  destination: string;
+  startDate: string; // YYYY-MM-DD
+  endDate: string;
+  memo: string;
+  itemCount: number;
+  checkedCount: number;
+}
+
+export interface WeddingTripPlan {
+  id: number;
+  tripId: number;
+  day: string; // YYYY-MM-DD
+  time: string | null; // HH:MM
+  title: string;
+  place: string;
+  memo: string;
+}
+
+export interface WeddingTripItem {
+  id: number;
+  tripId: number;
+  name: string;
+  ownerId: number | null; // null = 우리
+  checked: boolean;
+}
+
 export interface WeddingInvite {
   token: string;
   memberName: string | null; // 있으면 그 사람의 로그인 링크, 없으면 새 가입 초대

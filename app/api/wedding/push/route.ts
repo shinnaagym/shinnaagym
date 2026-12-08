@@ -30,7 +30,7 @@ export async function POST(req: NextRequest) {
     const sent = await sendToMembers([me.id], {
       title: "♡ 알림이 잘 도착했어요 ❤️",
       body: "디데이·일정·가계부 소식을 여기로 알려드릴게요",
-      url: "/wedding/my",
+      url: "/wedding/us",
     });
     if (sent === 0) return fail("이 계정에 알림을 받을 기기가 없어요. 먼저 알림을 켜주세요.");
     return NextResponse.json({ sent });

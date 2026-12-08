@@ -44,11 +44,11 @@ export function useMutate() {
 }
 
 const TABS = [
-  { href: "/wedding", label: "홈", icon: "🏠" },
   { href: "/wedding/calendar", label: "캘린더", icon: "📅" },
   { href: "/wedding/money", label: "가계부", icon: "💰" },
+  { href: "/wedding/trips", label: "여행", icon: "✈️" },
   { href: "/wedding/budget", label: "결혼예산", icon: "💍" },
-  { href: "/wedding/my", label: "마이", icon: "🙂" },
+  { href: "/wedding/us", label: "우리", icon: "💑" },
 ];
 
 export function BottomNav() {
@@ -57,7 +57,7 @@ export function BottomNav() {
     <nav className="sticky bottom-0 z-30 mt-auto border-t border-[#eee] bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur">
       <ul className="grid grid-cols-5">
         {TABS.map((t) => {
-          const active = t.href === "/wedding" ? path === t.href : path.startsWith(t.href);
+          const active = path.startsWith(t.href);
           return (
             <li key={t.href}>
               <Link
