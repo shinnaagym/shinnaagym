@@ -309,3 +309,55 @@ export function DeleteButton({ onClick, busy }: { onClick: () => void; busy?: bo
     </button>
   );
 }
+
+const URL_RE = /((?:https?:\/\/|www\.)[^\s<>"']+)/gi;
+
+/** 메모 속 주소(https://…, www.…)를 눌러서 바로 열리는 링크로 바꿔 보여준다. */
+export function Linkify({ text }: { text: string }) {
+  const parts = text.split(URL_RE);
+  return (
+    <>
+      {parts.map((part, i) => {
+        if (i % 2 === 0) return part;
+        // 문장 끝 마침표·괄호 등은 주소에서 뺀다.
+        const url = part.replace(/[.,!?;:)\]}'"]+$/, "");
+        const rest = part.slice(url.length);
+        const href = /^https?:\/\//i.test(url) ? url : `https://${url}`;
+        return (
+          <span key={i}>
+            <a
+              href={href}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={(e) => e.stopPropagation()}
+              className="break-all font-medium text-[#3a8ee6] underline underline-offset-2"
+            >
+              {url}
+            </a>
+            {rest}
+          </span>
+        );
+      })}
+    </>
+  );
+}
+
+/** 안에 링크를 넣을 수 있는 눌리는 카드(<button> 안에는 <a>를 넣을 수 없어서 div로). */
+export function CardButton({ onClick, className, children }: { onClick: () => void; className?: string; children: ReactNode }) {
+  return (
+    <div
+      role="button"
+      tabIndex={0}
+      onClick={onClick}
+      onKeyDown={(e) => {
+        if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
+          e.preventDefault();
+          onClick();
+        }
+      }}
+      className={`cursor-pointer ${className ?? ""}`}
+    >
+      {children}
+    </div>
+  );
+}

@@ -6,10 +6,12 @@ import { useState } from "react";
 import { addDays, diffDays, formatTime, weekdayLabel } from "@/lib/wedding/dates";
 import type { WeddingMember, WeddingTrip, WeddingTripItem, WeddingTripPlan } from "@/lib/wedding/types";
 import {
+  CardButton,
   DeleteButton,
   ErrorText,
   Fab,
   Label,
+  Linkify,
   OwnerChips,
   PrimaryButton,
   Sheet,
@@ -92,7 +94,11 @@ export function TripView({ me, members, trip, plans, items, today }: Props) {
           {trip.destination && <>📍 {trip.destination} · </>}
           {tripPeriod(trip)}
         </div>
-        {trip.memo && <p className="mt-3 whitespace-pre-wrap rounded-2xl bg-[#f6f7f9] px-4 py-3 text-[14px] text-[#555]">{trip.memo}</p>}
+        {trip.memo && (
+          <p className="mt-3 whitespace-pre-wrap rounded-2xl bg-[#f6f7f9] px-4 py-3 text-[14px] text-[#555]">
+            <Linkify text={trip.memo} />
+          </p>
+        )}
       </header>
 
       <div className="mx-5 mt-2 grid grid-cols-2 rounded-2xl bg-[#f3f4f6] p-1 text-[15px]">
@@ -142,8 +148,7 @@ export function TripView({ me, members, trip, plans, items, today }: Props) {
                     <ol className="relative space-y-2 border-l-2 border-[#d9ecfb] pl-4">
                       {list.map((p) => (
                         <li key={p.id}>
-                          <button
-                            type="button"
+                          <CardButton
                             onClick={() => {
                               setError("");
                               setPlan({ id: p.id, day: p.day, time: p.time ?? "", title: p.title, place: p.place, memo: p.memo });
@@ -156,9 +161,17 @@ export function TripView({ me, members, trip, plans, items, today }: Props) {
                               {p.time ? formatTime(p.time) : "시간 미정"}
                             </div>
                             <div className="text-[15px] font-medium">{p.title}</div>
-                            {p.place && <div className="text-[13px] text-[#888]">📍 {p.place}</div>}
-                            {p.memo && <p className="mt-1 whitespace-pre-wrap break-words text-[13px] text-[#666]">{p.memo}</p>}
-                          </button>
+                            {p.place && (
+                              <div className="break-words text-[13px] text-[#888]">
+                                📍 <Linkify text={p.place} />
+                              </div>
+                            )}
+                            {p.memo && (
+                              <p className="mt-1 whitespace-pre-wrap break-words text-[13px] text-[#666]">
+                                <Linkify text={p.memo} />
+                              </p>
+                            )}
+                          </CardButton>
                         </li>
                       ))}
                     </ol>
