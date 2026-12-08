@@ -291,3 +291,84 @@ export async function computeExpectedOwnerProfit(yearMonth: string): Promise<Own
     expectedOwnerProfit,
   };
 }
+
+export interface YearlyLedgerMonth {
+  month: string; // YYYY-MM
+  revenue: number;
+  expenseTotal: number;
+  payrollTotal: number;
+  reserveDeposits: number;
+  /** 매출 − 지출 − 급여 − 저수지 적립(그 달분). "한 해 가계부" 월별 칸에만
+      쓰는 가벼운 근사치라, 예상 월순수익처럼 부가세 역산·소득공제까지는
+      따지지 않는다. */
+  netProfit: number;
+}
+
+export interface YearlyLedgerSummary {
+  year: string;
+  months: YearlyLedgerMonth[]; // 1월~12월, 기록 없는 달도 0으로 채워 12개 모두 들어있다.
+  totals: {
+    revenue: number;
+    expenseTotal: number;
+    payrollTotal: number;
+    reserveDeposits: number;
+    netProfit: number;
+  };
+}
+
+/** "한 해 가계부" 연간 보기 — 월별로 매출·지출·급여·저수지 적립·순이익을
+    한 번에 집계한다. 12번 따로 조회하지 않고 그 해 전체를 월별로 묶어
+    한 번씩만 조회한다. */
+export async function getYearlyLedgerSummary(year: string): Promise<YearlyLedgerSummary> {
+  const [revenueRows, expenseRows, payrollRows, reserveRows] = await Promise.all([
+    query<{ month: string; revenue: string }>(
+      `SELECT to_char(purchased_at, 'YYYY-MM') as month, COALESCE(SUM(price), 0) as revenue
+       FROM packages WHERE to_char(purchased_at, 'YYYY') = $1 GROUP BY month`,
+      [year],
+    ),
+    query<{ year_month: string; total: string }>(
+      `SELECT year_month, COALESCE(SUM(amount * quantity), 0) as total
+       FROM expenses WHERE LEFT(year_month, 4) = $1 GROUP BY year_month`,
+      [year],
+    ),
+    query<{ year_month: string; result: PayrollResult }>(
+      `SELECT year_month, result FROM payroll_records WHERE LEFT(year_month, 4) = $1`,
+      [year],
+    ),
+    query<{ year_month: string; total: string }>(
+      `SELECT year_month, COALESCE(SUM(amount), 0) as total
+       FROM reserve_transactions
+       WHERE transaction_type = 'deposit' AND LEFT(year_month, 4) = $1
+       GROUP BY year_month`,
+      [year],
+    ),
+  ]);
+
+  const revenueByMonth = new Map(revenueRows.rows.map((r) => [r.month, Number(r.revenue)]));
+  const expenseByMonth = new Map(expenseRows.rows.map((r) => [r.year_month, Number(r.total)]));
+  const reserveByMonth = new Map(reserveRows.rows.map((r) => [r.year_month, Number(r.total)]));
+  const payrollByMonth = new Map<string, number>();
+  for (const row of payrollRows.rows) {
+    const gross = (row.result as PayrollResult).grossPay ?? 0;
+    payrollByMonth.set(row.year_month, (payrollByMonth.get(row.year_month) ?? 0) + gross);
+  }
+
+  const months: YearlyLedgerMonth[] = [];
+  const totals = { revenue: 0, expenseTotal: 0, payrollTotal: 0, reserveDeposits: 0, netProfit: 0 };
+  for (let m = 1; m <= 12; m++) {
+    const key = `${year}-${String(m).padStart(2, "0")}`;
+    const revenue = revenueByMonth.get(key) ?? 0;
+    const expenseTotal = expenseByMonth.get(key) ?? 0;
+    const payrollTotal = payrollByMonth.get(key) ?? 0;
+    const reserveDeposits = reserveByMonth.get(key) ?? 0;
+    const netProfit = revenue - expenseTotal - payrollTotal - reserveDeposits;
+    months.push({ month: key, revenue, expenseTotal, payrollTotal, reserveDeposits, netProfit });
+    totals.revenue += revenue;
+    totals.expenseTotal += expenseTotal;
+    totals.payrollTotal += payrollTotal;
+    totals.reserveDeposits += reserveDeposits;
+    totals.netProfit += netProfit;
+  }
+
+  return { year, months, totals };
+}
