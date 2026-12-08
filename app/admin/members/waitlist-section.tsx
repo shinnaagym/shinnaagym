@@ -84,6 +84,10 @@ export function WaitlistSection({
       </button>
       {expanded && (
         <div className="px-5 pb-5 border-t border-line/50 pt-4 space-y-3">
+          <p className="text-xs text-ink/50 bg-bone/70 rounded-xl px-3.5 py-2.5 leading-relaxed">
+            대기해주셔서 감사한 마음을 담아 혜택을 드려요: PT 10회 결제 시 +1회, 20회 +2회, 30회 +3회
+            무료 증정.
+          </p>
           {entries.length === 0 ? (
             <p className="text-sm text-ink/40">대기 중인 분이 없어요.</p>
           ) : (
