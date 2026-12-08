@@ -3,17 +3,10 @@
 import { useEffect, useState } from "react";
 import { RESERVE_TYPE_LABELS, RESERVE_TYPE_OPTIONS, type ReserveType } from "@/lib/constants";
 import type { ReserveTransactionRow } from "@/lib/db";
-import type { MonthlySettlementResult, OwnerProfitEstimate } from "@/lib/reserves";
-import type { IncomeTaxBreakdown } from "@/lib/income-tax";
-import { IncomeTaxDetail } from "./income-tax-detail";
+import type { OwnerProfitEstimate } from "@/lib/reserves";
 
 function formatWon(n: number): string {
   return `₩${n.toLocaleString("ko-KR")}`;
-}
-
-function formatMonthLabel(monthKey: string): string {
-  const [y, m] = monthKey.split("-");
-  return `${y}년 ${Number(m)}월`;
 }
 
 function formatDateTime(iso: string): string {
@@ -26,19 +19,17 @@ function formatDateTime(iso: string): string {
 type ReserveMap = Record<ReserveType, number>;
 
 /** 저수지(세금·예비비) 관리 대시보드. 저수지별 "이번 달 적립액"과 "누적
-    잔액"을 함께 보여주고, "이번 달 정산" 버튼으로 매출·지출·급여 기준
-    자동 적립을 실행하며, 세금 납부/비용 지출 시 각 저수지에서 직접
-    차감(납부) 처리할 수 있다. */
+    잔액"을 함께 보여주고, 세금 납부/비용 지출 시 각 저수지에서 직접
+    차감(납부) 처리할 수 있다. 조회할 때마다 서버에서 그 달 적립 내역을
+    자동으로 최신화하므로(app/api/admin/reserves/route.ts) 따로 "정산" 버튼을
+    누를 필요가 없다. */
 export function ReserveDashboard({ monthKey }: { monthKey: string }) {
   const [balances, setBalances] = useState<ReserveMap | null>(null);
   const [monthlyDeposits, setMonthlyDeposits] = useState<ReserveMap | null>(null);
   const [transactions, setTransactions] = useState<ReserveTransactionRow[]>([]);
-  const [incomeTaxBreakdown, setIncomeTaxBreakdown] = useState<IncomeTaxBreakdown | null>(null);
   const [ownerProfitEstimate, setOwnerProfitEstimate] = useState<OwnerProfitEstimate | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [settling, setSettling] = useState(false);
-  const [lastSettlement, setLastSettlement] = useState<MonthlySettlementResult | null>(null);
   const [withdrawTarget, setWithdrawTarget] = useState<ReserveType | null>(null);
   const [withdrawAmount, setWithdrawAmount] = useState("");
   const [withdrawMemo, setWithdrawMemo] = useState("");
@@ -47,7 +38,6 @@ export function ReserveDashboard({ monthKey }: { monthKey: string }) {
   const [editAmount, setEditAmount] = useState("");
   const [editMemo, setEditMemo] = useState("");
   const [savingEdit, setSavingEdit] = useState(false);
-  const [incomeTaxOpen, setIncomeTaxOpen] = useState(false);
 
   async function loadReserves(month: string, options?: { silent?: boolean }) {
     if (!options?.silent) setLoading(true);
@@ -59,7 +49,6 @@ export function ReserveDashboard({ monthKey }: { monthKey: string }) {
       setBalances(data.balances);
       setMonthlyDeposits(data.monthlyDeposits);
       setTransactions(data.transactions);
-      setIncomeTaxBreakdown(data.incomeTaxBreakdown ?? null);
       setOwnerProfitEstimate(data.ownerProfitEstimate ?? null);
     } catch (e) {
       setError(e instanceof Error ? e.message : "저수지 정보를 불러오지 못했어요.");
@@ -73,26 +62,6 @@ export function ReserveDashboard({ monthKey }: { monthKey: string }) {
       await loadReserves(monthKey);
     })();
   }, [monthKey]);
-
-  async function runSettlement() {
-    setSettling(true);
-    setError(null);
-    try {
-      const res = await fetch("/api/admin/reserves", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ month: monthKey }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? "정산에 실패했어요.");
-      setLastSettlement(data.settlement);
-      await loadReserves(monthKey);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "정산에 실패했어요.");
-    } finally {
-      setSettling(false);
-    }
-  }
 
   function openWithdraw(type: ReserveType) {
     setWithdrawTarget(withdrawTarget === type ? null : type);
@@ -175,21 +144,11 @@ export function ReserveDashboard({ monthKey }: { monthKey: string }) {
 
   return (
     <div className="rounded-2xl bg-white border border-line/60 shadow-sm p-6 mb-6">
-      <div className="flex items-center justify-between flex-wrap gap-2 mb-1">
-        <h2 className="font-display text-lg">저수지 관리</h2>
-        <button
-          type="button"
-          onClick={runSettlement}
-          disabled={settling || loading}
-          className="rounded-full bg-ink text-white px-4 py-1.5 text-sm hover:bg-coral transition disabled:opacity-50"
-        >
-          {settling ? "정산 중..." : `${formatMonthLabel(monthKey)} 정산`}
-        </button>
-      </div>
+      <h2 className="font-display text-lg mb-1">저수지 관리</h2>
       <p className="text-xs text-ink/50 mb-4">
-        매출·지출·급여를 기준으로 세금·예비비를 자동으로 쌓고, 실제 납부·지출 시 각 저수지에서
-        차감하세요. &quot;{formatMonthLabel(monthKey)} 정산&quot;은 몇 번을 눌러도 그 달 자동
-        적립액을 새로 계산해 덮어쓸 뿐, 직접 기록한 적립·차감은 건드리지 않아요.
+        매출·지출·급여를 기준으로 세금·예비비를 자동으로 쌓아두고, 실제 납부·지출 시 각
+        저수지에서 차감하세요. 이 화면을 열 때마다 이번 달 적립액이 자동으로 최신 데이터로
+        맞춰져요.
       </p>
 
       {ownerProfitEstimate && (
@@ -206,7 +165,7 @@ export function ReserveDashboard({ monthKey }: { monthKey: string }) {
               <span>{formatWon(ownerProfitEstimate.revenueExVat)}</span>
             </div>
             <div className="flex items-center justify-between">
-              <span>운영비(월세·관리비·소모품·마케팅·카드수수료)</span>
+              <span>지출(고정비 포함)</span>
               <span>-{formatWon(ownerProfitEstimate.operatingExpense)}</span>
             </div>
             <div className="flex items-center justify-between">
@@ -216,10 +175,6 @@ export function ReserveDashboard({ monthKey }: { monthKey: string }) {
             <div className="flex items-center justify-between font-medium text-ink/70 pt-1 mt-0.5 border-t border-coral/20">
               <span>사업소득(세전)</span>
               <span>{formatWon(ownerProfitEstimate.businessIncome)}</span>
-            </div>
-            <div className="flex items-center justify-between">
-              <span>종합소득세 예비비</span>
-              <span>-{formatWon(ownerProfitEstimate.incomeTaxReserve)}</span>
             </div>
             <div className="flex items-center justify-between">
               <span>퇴직금 예비비</span>
@@ -232,8 +187,7 @@ export function ReserveDashboard({ monthKey }: { monthKey: string }) {
           </div>
           <p className="text-[11px] text-ink/40 mt-2">
             부가가치세는 이미 매출에서 제외됐고, 4대보험(직원 부담분)은 급여 총지급액 안에
-            포함돼 있어 따로 빼지 않았어요. &quot;{formatMonthLabel(monthKey)} 정산&quot; 버튼을
-            누르지 않아도 이번 달 최신 데이터로 항상 계산돼요.
+            포함돼 있어 따로 빼지 않았어요. 이번 달 최신 데이터로 항상 자동 계산돼요.
           </p>
         </div>
       )}
@@ -246,22 +200,6 @@ export function ReserveDashboard({ monthKey }: { monthKey: string }) {
       )}
 
       {error && <p className="text-sm text-coral mb-3">{error}</p>}
-
-      {lastSettlement && (
-        <div className="rounded-xl bg-sage/10 border border-sage/30 px-4 py-3 mb-4 text-xs text-ink/70 space-y-1">
-          <p className="font-medium text-ink">
-            {formatMonthLabel(lastSettlement.yearMonth)} 정산 결과
-          </p>
-          <p>
-            매출 {formatWon(lastSettlement.revenue)} · 지출 {formatWon(lastSettlement.expenseTotal)} ·
-            순이익 {formatWon(lastSettlement.netProfit)}
-          </p>
-          <p>
-            정직원+팀장 급여 합계 {formatWon(lastSettlement.regularPayrollGross)} · 잔여 세션 가치{" "}
-            {formatWon(lastSettlement.remainingSessionValue)}
-          </p>
-        </div>
-      )}
 
       {loading ? (
         <p className="text-sm text-ink/40 py-6 text-center">불러오는 중...</p>
@@ -321,28 +259,9 @@ export function ReserveDashboard({ monthKey }: { monthKey: string }) {
                     </button>
                   </div>
                 )}
-                {option.value === "income_tax" && (
-                  <button
-                    type="button"
-                    onClick={() => setIncomeTaxOpen((v) => !v)}
-                    className="mt-1 rounded-full border border-line px-3 py-1.5 text-xs hover:bg-white transition"
-                  >
-                    {incomeTaxOpen ? "닫기" : "필요경비 설정 · 과세표준 수정"}
-                  </button>
-                )}
               </div>
             );
           })}
-        </div>
-      )}
-
-      {!loading && incomeTaxOpen && (
-        <div className="mt-3">
-          <IncomeTaxDetail
-            monthKey={monthKey}
-            breakdown={incomeTaxBreakdown}
-            onSaved={() => loadReserves(monthKey, { silent: true })}
-          />
         </div>
       )}
 

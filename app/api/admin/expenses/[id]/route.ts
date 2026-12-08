@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isAdminAuthed, isLedgerAuthed } from "@/lib/auth";
 import { deleteExpense } from "@/lib/expenses";
+import { skipFixedCostForMonth } from "@/lib/fixed-costs";
 import { query, type ExpenseRow } from "@/lib/db";
-import { recordUndo } from "@/lib/undo";
+import { recordUndo, type UndoOp } from "@/lib/undo";
 
 export async function DELETE(
   _req: NextRequest,
@@ -26,9 +27,14 @@ export async function DELETE(
     return NextResponse.json({ error: "존재하지 않는 항목입니다." }, { status: 404 });
   }
   if (before) {
-    await recordUndo(`"${before.item}" 지출 삭제`, [
-      { op: "insert", table: "expenses", data: before },
-    ]);
+    const ops: UndoOp[] = [{ op: "insert", table: "expenses", data: before }];
+    // 고정비가 자동으로 만든 지출을 지운 거라면, 이번 달엔 다시 안 생기도록
+    // 기록해둔다 — 되돌리기(undo)하면 그 기록도 같이 지워서 자연스럽게 복원.
+    if (before.fixed_cost_id != null) {
+      const skip = await skipFixedCostForMonth(before.fixed_cost_id, before.year_month);
+      ops.push({ op: "delete", table: "fixed_cost_skips", id: skip.id });
+    }
+    await recordUndo(`"${before.item}" 지출 삭제`, ops);
   }
   return NextResponse.json({ ok: true });
 }

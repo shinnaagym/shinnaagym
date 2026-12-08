@@ -8,7 +8,6 @@ import {
   listReserveTransactions,
   runMonthlySettlement,
 } from "@/lib/reserves";
-import { computeIncomeTaxBreakdown } from "@/lib/income-tax";
 
 async function requireLedgerAuth() {
   if (!(await isAdminAuthed())) {
@@ -20,7 +19,10 @@ async function requireLedgerAuth() {
   return null;
 }
 
-/** 저수지 대시보드 조회 — 저수지별 누적 잔액, 이번 달 적립액, 최근 거래 내역. */
+/** 저수지 대시보드 조회 — 예전에는 "정산" 버튼을 눌러야만 그 달 적립 내역이
+    기록됐지만, 이제는 조회할 때마다 runMonthlySettlement을 먼저 실행해
+    (멱등이라 몇 번을 다시 실행해도 안전) 항상 최신 매출·지출·급여 기준으로
+    저수지별 누적 잔액·이번 달 적립액·최근 거래 내역을 맞춰둔 뒤 돌려준다. */
 export async function GET(req: NextRequest) {
   const authError = await requireLedgerAuth();
   if (authError) return authError;
@@ -30,39 +32,18 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "잘못된 월 형식입니다." }, { status: 400 });
   }
 
-  const [balances, monthlyDeposits, transactions, incomeTaxBreakdown, ownerProfitEstimate] =
-    await Promise.all([
-      getReserveBalances(),
-      getMonthlyDeposits(month),
-      listReserveTransactions(),
-      computeIncomeTaxBreakdown(month),
-      computeExpectedOwnerProfit(month),
-    ]);
+  await runMonthlySettlement(month);
+
+  const [balances, monthlyDeposits, transactions, ownerProfitEstimate] = await Promise.all([
+    getReserveBalances(),
+    getMonthlyDeposits(month),
+    listReserveTransactions(),
+    computeExpectedOwnerProfit(month),
+  ]);
   return NextResponse.json({
     balances,
     monthlyDeposits,
     transactions,
-    incomeTaxBreakdown,
     ownerProfitEstimate,
   });
-}
-
-/** "이번 달 정산" 버튼 — 그 달 매출·지출·급여·잔여 세션 가치를 기준으로
-    저수지별 당월 적립액을 재계산해 저장한다(멱등, 여러 번 눌러도 안전). */
-export async function POST(req: NextRequest) {
-  const authError = await requireLedgerAuth();
-  if (authError) return authError;
-
-  const body = (await req.json().catch(() => null)) as { month?: unknown } | null;
-  const month = typeof body?.month === "string" ? body.month : "";
-  if (!isValidMonthKey(month)) {
-    return NextResponse.json({ error: "잘못된 월 형식입니다." }, { status: 400 });
-  }
-
-  const settlement = await runMonthlySettlement(month);
-  const [balances, monthlyDeposits] = await Promise.all([
-    getReserveBalances(),
-    getMonthlyDeposits(month),
-  ]);
-  return NextResponse.json({ settlement, balances, monthlyDeposits });
 }

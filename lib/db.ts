@@ -134,7 +134,7 @@ const SEED_HOLIDAYS_2027: Array<[string, string]> = [
 // 무거운 CREATE/ALTER 블록 전체는 건너뛴다. 아래 마이그레이션 내용을 바꿀
 // 때는(컬럼/인덱스 추가 등) 반드시 이 숫자를 올려야 다음 콜드 스타트에서
 // 실제로 적용된다.
-const SCHEMA_VERSION = 62;
+const SCHEMA_VERSION = 63;
 
 function runFullMigration(): Promise<void> {
   return getPool()
@@ -544,15 +544,16 @@ function runFullMigration(): Promise<void> {
         );
 
         -- 저수지(세금·예비비) 관리용 적립/차감 통합 히스토리. reserve_type은
-        -- lib/constants.ts의 RESERVE_TYPE_OPTIONS 값(vat/income_tax/severance/
+        -- lib/constants.ts의 RESERVE_TYPE_OPTIONS 값(vat/severance/
         -- social_insurance/depreciation) 중 하나다(과거 기록에는 더 이상 쓰지
-        -- 않는 refund_defense·withholding_tax 값도 남아있을 수 있다 — 삭제하지
-        -- 않고 그대로 두되, 대시보드·정산 계산에서는 제외한다).
+        -- 않는 refund_defense·withholding_tax·income_tax(종합소득세 예비비 폐지)
+        -- 값도 남아있을 수 있다 — 삭제하지 않고 그대로 두되, 대시보드·정산
+        -- 계산에서는 제외한다).
         -- 한 저수지의 "누적 잔액"은 이 표에 쌓인 deposit 합계에서 withdrawal
         -- 합계를 뺀 값이고, "당월 적립액"은 year_month가 해당 월인 deposit
         -- 합계다 — 별도 잔액 컬럼을 두지 않고 항상 이 표에서 계산해, 잔액이
         -- 실제 입출금 내역과 어긋날 수 없게 한다. source='monthly_settlement'인
-        -- deposit 행은 "이번 달 정산" 버튼을 다시 눌러도 중복되지 않도록(멱등)
+        -- deposit 행은 가계부 화면을 열 때마다 자동으로 다시 계산되므로(멱등)
         -- 같은 reserve_type·year_month 조합이면 재계산 전에 지우고 다시 넣는다
         -- (lib/reserves.ts runMonthlySettlement). withdrawal은 대표가 실제로
         -- 세금을 납부하거나 비용을 지출했을 때 수동으로 기록한다.
@@ -822,11 +823,10 @@ function runFullMigration(): Promise<void> {
             -- 배열 하나로 둔다 — 개수가 고정돼 있지 않기 때문이다.
             ALTER TABLE assessments ADD COLUMN IF NOT EXISTS custom_functional_tests JSONB NOT NULL DEFAULT '[]'::jsonb;
 
-            -- 종합소득세 예비비를 "월 순이익의 15%"가 아니라 실제 사업소득금액
-            -- 산출 공식(총수입 - 필요경비 - 소득공제)으로 계산하기 위한 설정값.
-            -- 4대보험 요율 설정(insurance_settings)과 동일하게 단일 행(id=1
-            -- 고정)으로 둔다 — 대표가 가계부에서 언제든 고칠 수 있고, 이 행이
-            -- 없으면 lib/income-tax.ts의 DEFAULT_INCOME_TAX_SETTINGS를 쓴다.
+            -- (더 이상 쓰이지 않음 — 종합소득세 예비비 폐지로 관련 화면·계산
+            -- 로직을 모두 지웠다. 아래 두 테이블은 과거에 입력해둔 설정값을
+            -- 보존만 하려고 남겨뒀고, 고정비 목록(fixed_costs)으로 한 번 옮긴
+            -- 뒤로는 어떤 코드도 읽거나 쓰지 않는다.)
             CREATE TABLE IF NOT EXISTS income_tax_settings (
               id SMALLINT PRIMARY KEY DEFAULT 1 CHECK (id = 1),
               monthly_rent INTEGER NOT NULL,
@@ -837,11 +837,6 @@ function runFullMigration(): Promise<void> {
               monthly_income_deduction INTEGER NOT NULL,
               updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
             );
-
-            -- 자동 계산된 과세표준이 그 달 실제 상황과 안 맞을 때(일회성 지출 등),
-            -- 대표가 달마다 과세표준 값을 직접 덮어쓸 수 있게 한다. 값이 있으면
-            -- 자동 계산 대신 이 값을 15% 계산에 쓴다(참고용으로 자동 계산값도
-            -- 함께 보여줌).
             CREATE TABLE IF NOT EXISTS income_tax_overrides (
               year_month TEXT PRIMARY KEY,
               taxable_income INTEGER NOT NULL,
@@ -1153,6 +1148,59 @@ function runFullMigration(): Promise<void> {
             -- 사람을 표시해둔다. 상담 단계(is_lead)와는 별개 플래그라, 결제로
             -- 정식 등록되는 순간(addPackage) 자동으로 꺼진다.
             ALTER TABLE members ADD COLUMN IF NOT EXISTS is_waitlisted BOOLEAN NOT NULL DEFAULT false;
+
+            -- 가계부 개편: 종합소득세 예비비 폐지(만 34세까지 세액감면 대상이라
+            -- 적립할 필요가 없음) + 고정비를 지출에 자동 반영.
+            --
+            -- 1) 지금까지 종합소득세 예비비에 쌓인 잔액을 전액 인출 처리해 0으로
+            --    정리한다(거래 내역은 지우지 않고 보존, 잔액만 0). bal > 0 조건이
+            --    있어 이미 0으로 정리된 뒤 이 구문이 다시 돌아도 또 쌓이지 않는다.
+            INSERT INTO reserve_transactions (reserve_type, transaction_type, amount, year_month, memo, source)
+            SELECT 'income_tax', 'withdrawal', bal,
+                   to_char(now() AT TIME ZONE 'Asia/Seoul', 'YYYY-MM'),
+                   '종합소득세 예비비 폐지로 잔액 정리', 'manual'
+            FROM (
+              SELECT COALESCE(SUM(CASE WHEN transaction_type = 'deposit' THEN amount ELSE -amount END), 0) AS bal
+              FROM reserve_transactions WHERE reserve_type = 'income_tax'
+            ) t
+            WHERE bal > 0;
+
+            -- 2) 자유 입력 고정비 목록 — 이름+금액을 몇 개든 등록해두면 가계부를
+            --    열 때마다(lib/fixed-costs.ts ensureFixedCostExpenses) 이번 달
+            --    지출에 자동으로 추가된다.
+            CREATE TABLE IF NOT EXISTS fixed_costs (
+              id SERIAL PRIMARY KEY,
+              name TEXT NOT NULL,
+              amount INTEGER NOT NULL DEFAULT 0,
+              active BOOLEAN NOT NULL DEFAULT true,
+              created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+            );
+            -- 자동으로 만들어진 그 달 지출을 지웠을 때, 같은 달엔 다시 생기지
+            -- 않도록 기록해둔다(recurring_memo_skips와 같은 패턴).
+            CREATE TABLE IF NOT EXISTS fixed_cost_skips (
+              id SERIAL PRIMARY KEY,
+              fixed_cost_id INTEGER NOT NULL REFERENCES fixed_costs(id) ON DELETE CASCADE,
+              year_month TEXT NOT NULL,
+              created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+              UNIQUE (fixed_cost_id, year_month)
+            );
+            ALTER TABLE expenses ADD COLUMN IF NOT EXISTS fixed_cost_id INTEGER REFERENCES fixed_costs(id) ON DELETE SET NULL;
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_expenses_fixed_cost_month
+              ON expenses(fixed_cost_id, year_month) WHERE fixed_cost_id IS NOT NULL;
+
+            -- 3) 기존에 "종합소득세 계산용 설정값"으로만 쓰던 월세·관리비·소모품비·
+            --    마케팅비를 고정비 목록으로 그대로 옮긴다. 고정비가 이미 하나라도
+            --    있으면(이 구문이 다시 돌거나 그 사이 직접 추가/삭제한 경우) 다시
+            --    만들지 않는다.
+            INSERT INTO fixed_costs (name, amount, active)
+            SELECT name, amount, true FROM (VALUES
+              ('월세', (SELECT monthly_rent FROM income_tax_settings WHERE id = 1)),
+              ('관리비', (SELECT monthly_utilities FROM income_tax_settings WHERE id = 1)),
+              ('소모품비', (SELECT monthly_supplies FROM income_tax_settings WHERE id = 1)),
+              ('마케팅비', (SELECT monthly_marketing FROM income_tax_settings WHERE id = 1))
+            ) AS seed(name, amount)
+            WHERE seed.amount IS NOT NULL AND seed.amount > 0
+              AND NOT EXISTS (SELECT 1 FROM fixed_costs);
             `,
           ),
           getPool().query(
@@ -1660,6 +1708,17 @@ export interface ExpenseRow {
   quantity: number;
   note: string;
   created_at: string;
+  /** 고정비가 자동으로 만든 지출이면 그 고정비 id, 직접 추가한 지출이면 null. */
+  fixed_cost_id: number | null;
+}
+
+/** 매달 지출에 자동으로 추가되는 고정비(월세·보험료 등) 목록. */
+export interface FixedCostRow {
+  id: number;
+  name: string;
+  amount: number;
+  active: boolean;
+  created_at: string;
 }
 
 export interface PayrollRecordRow {
@@ -1698,23 +1757,6 @@ export interface InsuranceSettingsRow {
   health_insurance_rate: number;
   long_term_care_rate: number;
   employment_insurance_rate: number;
-  updated_at: string;
-}
-
-export interface IncomeTaxSettingsRow {
-  id: number;
-  monthly_rent: number;
-  monthly_utilities: number;
-  monthly_supplies: number;
-  monthly_marketing: number;
-  card_fee_rate: number;
-  monthly_income_deduction: number;
-  updated_at: string;
-}
-
-export interface IncomeTaxOverrideRow {
-  year_month: string;
-  taxable_income: number;
   updated_at: string;
 }
 

@@ -142,9 +142,11 @@ export const SHORTENED_LEAVE_HOUR_OPTIONS = Array.from(
 // 저수지(세금·예비비) 관리 대시보드에서 다루는 항목들. rateDescription은
 // 화면에 그대로 표시하는 안내 문구일 뿐, 실제 계산식은 lib/reserves.ts
 // runMonthlySettlement에 있다.
+// 종합소득세 예비비는 만 34세까지 세액감면 대상이라 적립 자체가 필요 없어 뺐다
+// (과거 종합소득세 적립·차감 내역은 reserve_transactions에 그대로 남아있고,
+// 아래 "오래된 유형" 정리와 같은 방식으로 계산에서만 제외된다).
 export const RESERVE_TYPE_OPTIONS = [
   { value: "vat", label: "부가가치세", rateDescription: "카드 매출의 10%" },
-  { value: "income_tax", label: "종합소득세 예비비", rateDescription: "과세표준의 15%" },
   { value: "severance", label: "퇴직금 예비비", rateDescription: "정직원 급여의 8.33%" },
   { value: "social_insurance", label: "4대보험", rateDescription: "당월 발생액" },
   { value: "depreciation", label: "감가상각비", rateDescription: "매출의 5%" },

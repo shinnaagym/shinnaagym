@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import type { ExpenseRow } from "@/lib/db";
 import { ExpenseMonthPicker } from "./expense-month-picker";
 import { ReserveDashboard } from "./reserve-dashboard";
+import { FixedCostsSection } from "./fixed-costs-section";
 
 function addMonthsToMonthKey(monthKey: string, delta: number): string {
   const [y, m] = monthKey.split("-").map(Number);
@@ -165,6 +166,8 @@ export function ExpensesView({ monthKey }: { monthKey: string }) {
           <ExpenseMonthPicker monthKey={monthKey} />
         </div>
 
+        <FixedCostsSection onChanged={loadLedger} />
+
         <div className="rounded-2xl border border-coral/30 bg-coral/5 px-5 py-4 mb-6">
           <h2 className="font-display text-base mb-3">+ 지출 추가</h2>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-[2fr_1.2fr_72px_1fr]">
@@ -252,7 +255,14 @@ export function ExpensesView({ monthKey }: { monthKey: string }) {
               <tbody>
                 {expenses.map((e) => (
                   <tr key={e.id} className="border-b border-line/40 last:border-0">
-                    <td className="px-4 py-2.5">{e.item}</td>
+                    <td className="px-4 py-2.5">
+                      {e.item}
+                      {e.fixed_cost_id != null && (
+                        <span className="ml-1.5 rounded-full bg-line/40 text-ink/50 px-1.5 py-0.5 text-[10px]">
+                          고정비
+                        </span>
+                      )}
+                    </td>
                     <td className="px-4 py-2.5 text-right whitespace-nowrap">
                       {formatWon(e.amount)}
                     </td>
