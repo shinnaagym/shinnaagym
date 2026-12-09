@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { widgetScript } from "./widget-script.ts";
 
 /** Scriptable API를 흉내 내서 스크립트를 실제로 돌려보고, 위젯에 그려진 글자를 모은다. */
-async function render(json: unknown, param: string | null, family = "accessoryRectangular") {
+async function render(json: unknown, param: string | null, family: string | null = "accessoryRectangular", runsInWidget = true) {
   const texts: string[] = [];
   const symbols: string[] = [];
   const node = () => ({
@@ -20,6 +20,9 @@ async function render(json: unknown, param: string | null, family = "accessoryRe
     },
     centerAlignContent() {},
     setPadding() {},
+    async presentMedium() {
+      texts.push("<presentMedium>");
+    },
   });
   const made: { url?: string }[] = [];
   class ListWidget {
@@ -31,7 +34,7 @@ async function render(json: unknown, param: string | null, family = "accessoryRe
   }
   const env = {
     args: { widgetParameter: param },
-    config: { widgetFamily: family, runsInWidget: true },
+    config: { widgetFamily: family, runsInWidget },
     Request: class {
       timeoutInterval = 0;
       async loadJSON() {
@@ -84,4 +87,10 @@ test("habit / 빈 목록 / 오류", async () => {
 test("홈 화면 위젯에는 제목이 붙는다", async () => {
   const r = await render(data, null, "systemSmall");
   assert.equal(r.texts[0], "오늘 할일");
+});
+
+test("Scriptable 앱 안에서 실행: 흰 바탕 미리보기(제목 포함)로 보여준다", async () => {
+  const r = await render(data, null, null, false);
+  assert.equal(r.texts[0], "오늘 할일");
+  assert.equal(r.texts.at(-1), "<presentMedium>");
 });

@@ -71,7 +71,7 @@ export function WidgetCard({ origin }: { origin: string }) {
             </li>
             <li>
               아래 <b>스크립트 복사</b>를 누르고, Scriptable을 열어 오른쪽 위 <b>＋</b> → 붙여넣기 → 제목을 <b>할일 위젯</b>으로
-              바꿔 저장해요.
+              바꿔 저장해요. 아래 ▶를 눌러 오늘 할일이 보이면 성공이에요(이건 미리보기예요).
             </li>
             <li>
               잠금화면을 길게 눌러 <b>사용자화 → 잠금 화면 → 위젯 추가</b> → <b>Scriptable</b>의 넓은(직사각형) 위젯을 골라요.
