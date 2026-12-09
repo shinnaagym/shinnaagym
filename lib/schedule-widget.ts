@@ -2,6 +2,8 @@ import { randomBytes } from "crypto";
 import { query } from "./db";
 import { listCoaches, listCoachSessionsInRange } from "./schedule";
 import { addDaysToKey, koreaTodayKey, mondayOfWeek } from "./date";
+import { getDailyScheduleMemos } from "./daily-schedule-memos";
+import { parseDailyMemoItems } from "./daily-memo-checklist";
 
 const WEEKDAY_LABELS = ["월", "화", "수", "목", "금", "토"];
 
@@ -27,18 +29,28 @@ export async function isValidAdminWidgetToken(token: string): Promise<boolean> {
   return rows.length > 0;
 }
 
+/** session=PT 수업, consultation=상담, memo=개인 일정, blocked=수업 불가 —
+    실제 스케줄표(app/admin/schedule/schedule-grid.tsx의 CATEGORY_LABELS)와
+    같은 네 가지 종류를 그대로 위젯에도 보여준다. */
+export type CoachWeekScheduleItemKind = "session" | "consultation" | "memo" | "blocked";
+
 export interface CoachWeekScheduleItem {
   name: string;
   ordinal: number;
   total: number;
   hour: number;
   minute: number;
+  kind: CoachWeekScheduleItemKind;
 }
 
 export interface CoachWeekScheduleDay {
   date: string;
   weekday: string;
   items: CoachWeekScheduleItem[];
+  /** 날짜 칸 바로 아래 체크리스트 — 코치와 무관하게 날짜 하나에 하나씩만
+      있다(daily_schedule_memos). 실제 스케줄표에서 요일 칸 머리에 보이는
+      "식물 물주기" 같은 할일 목록과 같다. */
+  checklist: { text: string; done: boolean }[];
 }
 
 export interface CoachWeekSchedule {
@@ -58,27 +70,50 @@ export async function getCoachWeekScheduleByName(coachName: string): Promise<Coa
 
   const monday = mondayOfWeek(koreaTodayKey());
   const saturday = addDaysToKey(monday, 5);
-  const sessions = await listCoachSessionsInRange(coach.id, monday, saturday);
+  const dateKeys = Array.from({ length: 6 }, (_, i) => addDaysToKey(monday, i));
+  const [sessions, dailyMemos] = await Promise.all([
+    listCoachSessionsInRange(coach.id, monday, saturday),
+    getDailyScheduleMemos(dateKeys),
+  ]);
 
-  const days: CoachWeekScheduleDay[] = Array.from({ length: 6 }, (_, i) => ({
-    date: addDaysToKey(monday, i),
+  const FALLBACK_LABEL: Record<Exclude<CoachWeekScheduleItemKind, "session">, string> = {
+    consultation: "상담",
+    memo: "개인 일정",
+    blocked: "수업 불가",
+  };
+
+  const days: CoachWeekScheduleDay[] = dateKeys.map((date, i) => ({
+    date,
     weekday: WEEKDAY_LABELS[i],
     items: [],
+    checklist: parseDailyMemoItems(dailyMemos[date] ?? ""),
   }));
   const byDate = new Map(days.map((d) => [d.date, d]));
 
   for (const s of sessions) {
-    if (s.entry_type !== "session" || s.status === "cancelled") continue;
-    if (!s.member_name) continue;
+    if (s.status === "cancelled") continue;
     const day = byDate.get(s.session_date);
     if (!day) continue;
-    day.items.push({
-      name: s.member_name,
-      ordinal: Number(s.ordinal ?? 0),
-      total: Number(s.total_sessions ?? 0),
-      hour: s.session_hour,
-      minute: s.session_minute,
-    });
+    if (s.entry_type === "session") {
+      if (!s.member_name) continue;
+      day.items.push({
+        name: s.member_name,
+        ordinal: Number(s.ordinal ?? 0),
+        total: Number(s.total_sessions ?? 0),
+        hour: s.session_hour,
+        minute: s.session_minute,
+        kind: "session",
+      });
+    } else {
+      day.items.push({
+        name: s.memo || FALLBACK_LABEL[s.entry_type],
+        ordinal: 0,
+        total: 0,
+        hour: s.session_hour,
+        minute: s.session_minute,
+        kind: s.entry_type,
+      });
+    }
   }
 
   const [, mm1, dd1] = monday.split("-");

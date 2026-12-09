@@ -46,9 +46,18 @@ function timeLabel(hour, minute) {
 // 앱 브랜드 색(globals.css)과 맞춤.
 const ink = new Color("#16241f");
 const coral = new Color("#e2734f");
+const sage = new Color("#7fa694");
 const bone = new Color("#f3ecdd");
 const line = new Color("#d9cfb8");
 const dim = new Color("#16241f", 0.45);
+
+// 종류별 글자색 — 실제 스케줄표의 PT 수업/상담/개인 일정/수업 불가 구분과 맞춘다.
+function kindColor(kind) {
+  if (kind === "consultation") return sage;
+  if (kind === "blocked") return coral;
+  if (kind === "memo") return dim;
+  return ink;
+}
 
 // toISOString()은 UTC 기준이라 자정 전후 7~9시간은 날짜가 하루 밀리므로,
 // 기기(한국) 로컬 날짜 구성요소로 직접 조합한다.
@@ -115,6 +124,32 @@ if (errorMsg || !data) {
   hLine();
   w.addSpacer(2);
 
+  // 체크리스트(날짜 칸 머리의 할일 목록, 코치와 무관하게 날짜 하나당 하나)를
+  // 시간표 위에 먼저 보여준다. 요일마다 개수가 달라서, 가장 많은 요일 기준
+  // 줄 수만큼 행을 만들고 없는 요일은 빈 칸으로 둔다.
+  const checklistRows = Math.max(0, ...data.days.map((d) => d.checklist.length));
+  for (let i = 0; i < checklistRows; i++) {
+    const rowStack = w.addStack();
+    rowStack.addSpacer(timeColW);
+    vLine(rowStack, rowCellH);
+    for (const day of data.days) {
+      const cell = rowStack.addStack();
+      cell.size = new Size(dayColW, rowCellH);
+      const it = day.checklist[i];
+      if (it) {
+        const t = cell.addText(\`\${it.done ? "☑" : "☐"} \${it.text}\`);
+        t.font = Font.systemFont(7);
+        t.textColor = it.done ? dim : ink;
+        t.lineLimit = 2;
+      }
+      vLine(rowStack, rowCellH);
+    }
+  }
+  if (checklistRows > 0) {
+    hLine();
+    w.addSpacer(2);
+  }
+
   for (let hour = BUSINESS_START_HOUR; hour < BUSINESS_END_HOUR; hour++) {
     const rowStack = w.addStack();
     const even = (hour - BUSINESS_START_HOUR) % 2 === 0;
@@ -135,7 +170,7 @@ if (errorMsg || !data) {
       if (item) {
         const name = cell.addText(item.name);
         name.font = Font.systemFont(8);
-        name.textColor = ink;
+        name.textColor = kindColor(item.kind);
         name.lineLimit = 1;
         if (item.total > 0) {
           const prog = cell.addText(\`\${item.ordinal}/\${item.total}\`);
@@ -164,7 +199,7 @@ if (errorMsg || !data) {
     for (const it of shown) {
       const line1 = col.addText(\`\${timeLabel(it.hour, it.minute)} \${it.name}\`);
       line1.font = Font.systemFont(8);
-      line1.textColor = ink;
+      line1.textColor = kindColor(it.kind);
       line1.lineLimit = 1;
       if (it.total > 0) {
         const prog = col.addText(\`\${it.ordinal}/\${it.total}\`);
@@ -199,7 +234,7 @@ if (errorMsg || !data) {
       const prefix = \`\${timeLabel(it.hour, it.minute)} \${it.name}\`;
       const line = w.addText(it.total > 0 ? \`\${prefix} \${it.ordinal}/\${it.total}\` : prefix);
       line.font = Font.systemFont(10.5);
-      line.textColor = ink;
+      line.textColor = kindColor(it.kind);
       line.lineLimit = 1;
       w.addSpacer(2);
     }
@@ -236,6 +271,13 @@ if (config.runsInWidget) {
       const dayLabel = \`\${day.weekday} \${Number(day.date.slice(5, 7))}/\${Number(day.date.slice(8, 10))}\`;
       dayRow.addText(day.items.length ? \`\${dayLabel} · \${day.items.length}명\` : dayLabel);
       table.addRow(dayRow);
+      if (day.checklist.length > 0) {
+        const clRow = new UITableRow();
+        const clCell = clRow.addText(day.checklist.map((it) => \`\${it.done ? "☑" : "☐"} \${it.text}\`).join("  ·  "));
+        clCell.titleColor = dim;
+        clCell.titleFont = Font.systemFont(13);
+        table.addRow(clRow);
+      }
       if (day.items.length === 0) {
         const row = new UITableRow();
         const cell = row.addText("-");
@@ -244,7 +286,8 @@ if (config.runsInWidget) {
       } else {
         for (const it of day.items) {
           const row = new UITableRow();
-          row.addText(\`\${timeLabel(it.hour, it.minute)}  \${it.name}\`, it.total > 0 ? \`\${it.ordinal}/\${it.total}\` : "");
+          const nameCell = row.addText(\`\${timeLabel(it.hour, it.minute)}  \${it.name}\`, it.total > 0 ? \`\${it.ordinal}/\${it.total}\` : "");
+          nameCell.titleColor = kindColor(it.kind);
           table.addRow(row);
         }
       }
