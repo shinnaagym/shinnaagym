@@ -50,6 +50,10 @@ const sage = new Color("#7fa694");
 const bone = new Color("#f3ecdd");
 const line = new Color("#d9cfb8");
 const dim = new Color("#16241f", 0.45);
+const CELL_RADIUS = 4; // 격자가 너무 각져 보이지 않게 색칠된 칸 모서리를 둥글린다.
+// "한드체" 요청 — iOS 내장 손글씨(필기체) 폰트. Font Book에 보이는 이름은
+// "PilGi"지만 UIFont(name:)에 넘겨야 하는 실제 PostScript 이름은 "JCfg"다.
+const handFont = new Font("JCfg", 9);
 
 // 종류별 글자색 — 실제 스케줄표의 PT 수업/상담/개인 일정/수업 불가 구분과 맞춘다.
 // "오늘" 강조에도 같은 팔레트의 sage를 쓰므로, 코랄은 "수업 불가"·제목
@@ -126,7 +130,10 @@ if (errorMsg || !data) {
     const isToday = day.date === todayKey;
     const cell = headerRow.addStack();
     cell.size = new Size(dayColW, headerCellH);
-    if (isToday) cell.backgroundColor = new Color("#7fa694", 0.18);
+    if (isToday) {
+      cell.backgroundColor = new Color("#7fa694", 0.18);
+      cell.cornerRadius = CELL_RADIUS;
+    }
     const t = cell.addText(\`\${day.weekday}\${Number(day.date.slice(8, 10))}\`);
     t.font = Font.boldSystemFont(8);
     t.textColor = isToday ? sage : ink;
@@ -147,6 +154,7 @@ if (errorMsg || !data) {
     // 체크리스트는 수업 시간표와 다른 종류의 내용이라는 걸 알 수 있게,
     // 아래 시간표의 홀짝 줄무늬와 구분되는 고정 배경을 둔다(섹션 구분).
     rowStack.backgroundColor = bone;
+    rowStack.cornerRadius = CELL_RADIUS;
     rowStack.addSpacer(timeColW);
     vLine(rowStack, rowCellH);
     for (const day of data.days) {
@@ -173,6 +181,7 @@ if (errorMsg || !data) {
     const rowStack = w.addStack();
     const even = (hour - BUSINESS_START_HOUR) % 2 === 0;
     rowStack.backgroundColor = even ? Color.clear() : bone;
+    rowStack.cornerRadius = CELL_RADIUS;
     const timeCell = rowStack.addStack();
     timeCell.size = new Size(timeColW, rowCellH);
     const tt = timeCell.addText(\`\${hour}\`);
@@ -189,12 +198,17 @@ if (errorMsg || !data) {
       cell.size = new Size(dayColW, rowCellH);
       // "오늘" 칸 전체는 옅게, 그중 "지금" 시간대만 한 번 더 진하게 눈에
       // 띄게 해서 코치가 뭘 먼저 봐야 할지 바로 알 수 있게 한다.
-      if (isNow) cell.backgroundColor = new Color("#7fa694", 0.3);
-      else if (isToday) cell.backgroundColor = new Color("#7fa694", 0.1);
+      if (isNow) {
+        cell.backgroundColor = new Color("#7fa694", 0.3);
+        cell.cornerRadius = CELL_RADIUS;
+      } else if (isToday) {
+        cell.backgroundColor = new Color("#7fa694", 0.1);
+        cell.cornerRadius = CELL_RADIUS;
+      }
       const item = day.items.find((it) => it.hour === hour);
       if (item) {
         const name = cell.addText(itemLabel(item));
-        name.font = Font.boldSystemFont(8);
+        name.font = handFont;
         name.textColor = kindColor(item.kind);
         name.lineLimit = 1;
         name.centerAlignText();
