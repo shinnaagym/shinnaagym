@@ -87,6 +87,11 @@ export function TodoRow({
       <button type="button" onClick={onOpen} className="flex min-w-0 flex-1 items-start gap-2 py-2.5 text-left">
         <div className="min-w-0 flex-1">
           <div className={`break-words text-[16px] ${done ? "text-[#b0b3b8] line-through" : ""}`}>{todo.title}</div>
+          {todo.firstDate && (
+            <div className="text-[12px] text-[#e2553f]/80">
+              ↪ {Number(todo.firstDate.slice(5, 7))}/{Number(todo.firstDate.slice(8))}부터 미룬 할일
+            </div>
+          )}
           {todo.memo && (
             <p className="mt-0.5 whitespace-pre-wrap break-words text-[13px] text-[#999]">
               <Linkify text={todo.memo} />

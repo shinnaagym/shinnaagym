@@ -2,6 +2,7 @@
 import { randomBytes } from "crypto";
 import { query } from "../db";
 import { hashPassword, toMember } from "./auth";
+import { todayKST } from "./dates";
 import {
   MEMBER_COLORS,
   type RepeatRule,
@@ -423,11 +424,32 @@ export async function listTripItems(tripId: number): Promise<WeddingTripItem[]> 
 // ── 할일·습관 ──────────────────────────────────────────────────────────────
 
 function toTodo(r: any): WeddingTodo {
-  return { id: r.id, ownerId: r.owner_id, title: r.title, date: r.date, done: r.done, color: r.color, memo: r.memo };
+  return {
+    id: r.id,
+    ownerId: r.owner_id,
+    title: r.title,
+    date: r.date,
+    done: r.done,
+    color: r.color,
+    memo: r.memo,
+    firstDate: r.first_date,
+  };
+}
+
+/**
+ * 체크하지 못한 지난 할일을 오늘(KST)로 옮긴다. 다음 날에도 못 하면 또 다음 날로 —
+ * 체크해야만 그 날짜에 머문다. 읽을 때마다 먼저 실행하므로 따로 예약 작업이 필요 없다.
+ */
+export async function rollOverTodos(today = todayKST()): Promise<void> {
+  await query(
+    `UPDATE wedding_todos SET first_date = COALESCE(first_date, date), date = $1 WHERE done = false AND date < $1`,
+    [today],
+  );
 }
 
 /** from~to(포함) 날짜의 할일 */
 export async function listTodos(from: string, to: string): Promise<WeddingTodo[]> {
+  await rollOverTodos();
   const { rows } = await query<any>(`SELECT * FROM wedding_todos WHERE date >= $1 AND date <= $2 ORDER BY date, id`, [from, to]);
   return rows.map(toTodo);
 }

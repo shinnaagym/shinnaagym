@@ -232,7 +232,7 @@ export function CalendarView({
 
   function openTodo(date: string) {
     setError("");
-    setTodoDraft({ title: "", ownerId: me.id, date, done: false, color: null, memo: "" });
+    setTodoDraft({ title: "", ownerId: me.id, date, done: false, color: null, memo: "", firstDate: null });
   }
   function openHabit(date: string) {
     setError("");

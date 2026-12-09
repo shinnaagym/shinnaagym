@@ -265,7 +265,16 @@ Object.assign(RESOURCES, {
       if (!isDateKey(b.date)) return { ok: false, error: "날짜를 확인해주세요." };
       return {
         ok: true,
-        values: { owner_id: ownerId, title, date: b.date, done: b.done === true, color: color(b.color), memo: text(b.memo, 1000) },
+        values: {
+          owner_id: ownerId,
+          title,
+          date: b.date,
+          done: b.done === true,
+          color: color(b.color),
+          memo: text(b.memo, 1000),
+          // 미뤄진 할일을 고쳐도 '언제부터 미뤘는지'는 남긴다(날짜를 그 이전으로 바꾸면 지움).
+          first_date: isDateKey(b.firstDate) && b.firstDate < b.date ? b.firstDate : null,
+        },
       };
     },
   },
