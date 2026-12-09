@@ -1265,6 +1265,15 @@ function runFullMigration(): Promise<void> {
             CREATE UNIQUE INDEX IF NOT EXISTS idx_expenses_fixed_cost_month
               ON expenses(fixed_cost_id, year_month) WHERE fixed_cost_id IS NOT NULL;
 
+            -- 홈 화면 위젯(Scriptable)이 코치별 주간 스케줄을 읽어갈 때 로그인
+            -- 쿠키 대신 쓰는 비밀 토큰. 관리자 로그인은 공용 비밀번호 하나뿐이라
+            -- (wedding_members.widget_token처럼 사람별로 두지 않고) 전역 토큰
+            -- 하나만 둔다.
+            CREATE TABLE IF NOT EXISTS admin_widget_tokens (
+              token TEXT PRIMARY KEY,
+              created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+            );
+
             -- 3) 기존에 "종합소득세 계산용 설정값"으로만 쓰던 월세·관리비·소모품비·
             --    마케팅비를 고정비 목록으로 그대로 옮긴다. 고정비가 이미 하나라도
             --    있으면(이 구문이 다시 돌거나 그 사이 직접 추가/삭제한 경우) 다시
