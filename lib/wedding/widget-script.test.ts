@@ -35,7 +35,7 @@ test("위젯: habit / 빈 목록 / 오류", async () => {
 });
 
 test("홈 화면 할일 위젯에는 제목이 붙는다", async () => {
-  const r = await run({ data, family: "systemSmall" });
+  const r = await run({ data, param: "todo", family: "systemSmall" });
   assert.equal(r.texts[0], "오늘 할일");
 });
 
@@ -147,5 +147,8 @@ test("Parameter: 대문자·따옴표·띄어쓰기·한글도 달력으로 알�
     assert.equal(r.texts[0], "12월", param);
   }
   assert.equal((await run({ data, param: "Habit", family: "systemLarge" })).texts[0], "오늘 습관");
-  assert.equal((await run({ data, param: "", family: "systemLarge" })).texts[0], "오늘 할일");
+  // 비워두면: 홈 화면은 달력, 잠금화면은 할일
+  assert.equal((await run({ data, cal, param: "", family: "systemLarge" })).texts[0], "12월");
+  assert.equal((await run({ data, cal, family: "systemMedium" })).texts[0], "12월 6일 ~ 12일");
+  assert.equal((await run({ data, param: "", family: "accessoryRectangular" })).texts[0], "지피티 식단 사진");
 });
