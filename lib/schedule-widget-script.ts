@@ -34,7 +34,10 @@ if (!coachName) {
 // ("systemSmall"처럼 WidgetKit 내부 이름이 아니다 — 예전 버전은 이 문자열이
 // 틀려서 위젯 크기를 못 알아보고 항상 "오늘 치만" 보여주는 버그가 있었다).
 const family = config.runsInWidget ? config.widgetFamily || "large" : "large";
-const isWide = family === "medium" || family === "large" || family === "extraLarge";
+const isGrid = family === "large" || family === "extraLarge";
+const isWide = family === "medium";
+const BUSINESS_START_HOUR = 9;
+const BUSINESS_END_HOUR = 22; // 미포함 — 마지막 타임은 21시
 
 function timeLabel(hour, minute) {
   return minute ? \`\${hour}:\${String(minute).padStart(2, "0")}\` : \`\${hour}시\`;
@@ -62,11 +65,57 @@ if (errorMsg || !data) {
   t.font = Font.systemFont(12);
   t.textColor = dim;
   w.addSpacer();
+} else if (isGrid) {
+  // 큰 위젯: 실제 스케줄표처럼 맨 왼쪽에 시간(9~21시) 축, 오른쪽에 월~토 6일
+  // 칸을 나란히 둔 진짜 그리드. 시간은 왼쪽 칸에만 한 번 적고, 각 칸에는
+  // 이름·회차만 적어 13타임 전부가 다 보이게 한다.
+  const timeColW = 20;
+  const dayColW = 50;
+
+  const headerRow = w.addStack();
+  headerRow.addSpacer(timeColW);
+  for (const day of data.days) {
+    const cell = headerRow.addStack();
+    cell.size = new Size(dayColW, 0);
+    const t = cell.addText(\`\${day.weekday}\${Number(day.date.slice(8, 10))}\`);
+    t.font = Font.boldSystemFont(8);
+    t.textColor = ink;
+    t.lineLimit = 1;
+    t.centerAlignText();
+  }
+  w.addSpacer(3);
+
+  for (let hour = BUSINESS_START_HOUR; hour < BUSINESS_END_HOUR; hour++) {
+    const rowStack = w.addStack();
+    const timeCell = rowStack.addStack();
+    timeCell.size = new Size(timeColW, 0);
+    const tt = timeCell.addText(\`\${hour}\`);
+    tt.font = Font.systemFont(7.5);
+    tt.textColor = dim;
+    for (const day of data.days) {
+      const cell = rowStack.addStack();
+      cell.layoutVertically();
+      cell.size = new Size(dayColW, 0);
+      const item = day.items.find((it) => it.hour === hour);
+      if (item) {
+        const name = cell.addText(item.name);
+        name.font = Font.systemFont(8);
+        name.textColor = ink;
+        name.lineLimit = 1;
+        if (item.total > 0) {
+          const prog = cell.addText(\`\${item.ordinal}/\${item.total}\`);
+          prog.font = Font.systemFont(7);
+          prog.textColor = dim;
+        }
+      }
+    }
+    w.addSpacer(2);
+  }
 } else if (isWide) {
-  // 중간 이상 위젯: 월~토 6일을 가로로 나란히, 시간·이름·회차를 최대한 작게.
+  // 중간 위젯: 그리드로는 공간이 부족해, 요일별로 몇 명씩만 세로 목록으로.
   const row = w.addStack();
   row.spacing = 3;
-  const perDayMax = family === "medium" ? 3 : 8;
+  const perDayMax = 3;
   for (const day of data.days) {
     const col = row.addStack();
     col.layoutVertically();
