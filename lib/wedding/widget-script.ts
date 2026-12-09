@@ -21,7 +21,8 @@ try {
   data = await req.loadJSON();
 } catch (e) {}
 
-const family = config.widgetFamily || "accessoryRectangular";
+// Scriptable 앱 안에서 그냥 실행하면 widgetFamily가 비어 있다 → 흰 바탕 미리보기(중간 크기)로 그린다.
+const family = config.runsInWidget ? config.widgetFamily || "accessoryRectangular" : "systemMedium";
 const lock = family.startsWith("accessory");
 const w = new ListWidget();
 w.url = APP + (mode === "habit" ? "?v=habit" : "?v=todo");
@@ -84,7 +85,7 @@ if (!data || !data.todos) {
 if (!lock) w.addSpacer();
 
 if (config.runsInWidget) Script.setWidget(w);
-else await w.presentSmall();
+else await w.presentMedium();
 Script.complete();
 `;
 }
