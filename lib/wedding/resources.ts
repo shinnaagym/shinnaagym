@@ -254,6 +254,41 @@ Object.assign(RESOURCES, {
   },
 } satisfies Record<string, ResourceDef>);
 
+Object.assign(RESOURCES, {
+  todos: {
+    table: "wedding_todos",
+    sanitize(b, ids) {
+      const title = text(b.title, 100);
+      if (!title) return { ok: false, error: "할일을 입력해주세요." };
+      const ownerId = owner(b.ownerId, ids);
+      if (ownerId === undefined) return { ok: false, error: "대상을 다시 선택해주세요." };
+      if (!isDateKey(b.date)) return { ok: false, error: "날짜를 확인해주세요." };
+      return {
+        ok: true,
+        values: { owner_id: ownerId, title, date: b.date, done: b.done === true, color: color(b.color), memo: text(b.memo, 1000) },
+      };
+    },
+  },
+  habits: {
+    table: "wedding_habits",
+    sanitize(b, ids) {
+      const title = text(b.title, 100);
+      if (!title) return { ok: false, error: "습관 이름을 입력해주세요." };
+      const ownerId = owner(b.ownerId, ids);
+      if (ownerId === undefined) return { ok: false, error: "대상을 다시 선택해주세요." };
+      const weekdays = [...new Set(String(b.weekdays ?? "").replace(/[^0-6]/g, "").split(""))].sort().join("");
+      if (!weekdays) return { ok: false, error: "하는 요일을 하나 이상 골라주세요." };
+      if (!isDateKey(b.startDate)) return { ok: false, error: "시작 날짜를 확인해주세요." };
+      const endDate = isDateKey(b.endDate) ? b.endDate : null;
+      if (endDate && endDate < b.startDate) return { ok: false, error: "끝나는 날이 시작하는 날보다 빨라요." };
+      return {
+        ok: true,
+        values: { owner_id: ownerId, title, weekdays, start_date: b.startDate, end_date: endDate, color: color(b.color) },
+      };
+    },
+  },
+} satisfies Record<string, ResourceDef>);
+
 export async function insertRow(table: string, values: Values): Promise<number> {
   const cols = Object.keys(values);
   const { rows } = await query<{ id: number }>(

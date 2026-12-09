@@ -14,13 +14,16 @@ import {
   nextYearlyOccurrence,
   weekday,
 } from "@/lib/wedding/dates";
+import { habitActiveOn, habitStreak } from "@/lib/wedding/habits";
 import {
   EVENT_COLORS,
   REPEAT_LABELS,
   type RepeatRule,
   type WeddingDday,
   type WeddingEvent,
+  type WeddingHabit,
   type WeddingMember,
+  type WeddingTodo,
 } from "@/lib/wedding/types";
 import {
   CardButton,
@@ -40,17 +43,35 @@ import {
   ownerLabel,
   useMutate,
 } from "../ui";
+import {
+  AddMenu,
+  CheckSquare,
+  HabitRow,
+  HabitSheet,
+  TodoRow,
+  TodoSheet,
+  WeekStrip,
+  todoColor,
+  type HabitDraft,
+  type TodoDraft,
+} from "./tasks";
+
+export type CalendarMode = "calendar" | "todo" | "habit";
 
 interface Props {
   me: WeddingMember;
   members: WeddingMember[];
   events: WeddingEvent[];
   ddays: WeddingDday[];
+  todos: WeddingTodo[];
+  habits: WeddingHabit[];
   trips: { title: string; startDate: string; endDate: string }[];
   weddingDate: string | null;
   startDate: string | null;
   today: string;
   month: string;
+  initialDay: string | null;
+  initialMode: CalendarMode;
 }
 
 type Draft = Omit<WeddingEvent, "id"> & { id?: number; duplicate: boolean };
@@ -62,12 +83,73 @@ function plusHour(t: string): string {
   return `${String(Math.min(23, h + 1)).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
 }
 
-export function CalendarView({ me, members, events, ddays, trips, weddingDate, startDate, today, month }: Props) {
-  const [selected, setSelected] = useState(today.startsWith(month) ? today : `${month}-01`);
+export function CalendarView({
+  me,
+  members,
+  events,
+  ddays,
+  todos,
+  habits,
+  trips,
+  weddingDate,
+  startDate,
+  today,
+  month,
+  initialDay,
+  initialMode,
+}: Props) {
+  const [selected, setSelected] = useState(initialDay ?? (today.startsWith(month) ? today : `${month}-01`));
+  const [mode, setModeState] = useState<CalendarMode>(initialMode);
   const [draft, setDraft] = useState<Draft | null>(null);
+  const [todoDraft, setTodoDraft] = useState<TodoDraft | null>(null);
+  const [habitDraft, setHabitDraft] = useState<HabitDraft | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [filter, setFilter] = useState<"all" | number | null>("all");
   const { busy, error, setError, run } = useMutate();
   const router = useRouter();
+
+  // 체크는 누르는 즉시 화면에 반영하고(낙관적 업데이트) 서버 저장은 뒤에서 한다.
+  const [todoDone, setTodoDone] = useState<Record<number, boolean>>({});
+  const [habitDone, setHabitDone] = useState<Record<string, boolean>>({});
+  const isTodoDone = (t: WeddingTodo) => todoDone[t.id] ?? t.done;
+  const isHabitDone = (h: WeddingHabit, k: string) => habitDone[`${h.id}:${k}`] ?? h.checks.includes(k);
+
+  const q = (m: string, extra = "") => `/wedding/calendar?m=${m}${mode === "calendar" ? "" : `&v=${mode}`}${extra}`;
+  function setMode(v: CalendarMode) {
+    setModeState(v);
+    // 새로고침·홈 화면 앱 재실행 때도 보던 화면이 유지되도록 주소만 바꾼다(다시 불러오지 않음).
+    window.history.replaceState(null, "", `/wedding/calendar?m=${month}${v === "calendar" ? "" : `&v=${v}`}`);
+  }
+
+  async function toggleTodo(t: WeddingTodo) {
+    const next = !isTodoDone(t);
+    setTodoDone((s) => ({ ...s, [t.id]: next }));
+    try {
+      await api("POST", "/api/wedding/check", { kind: "todo", id: t.id, done: next });
+      router.refresh();
+    } catch {
+      setTodoDone((s) => ({ ...s, [t.id]: !next }));
+    }
+  }
+
+  async function toggleHabit(h: WeddingHabit, k: string) {
+    const next = !isHabitDone(h, k);
+    const key = `${h.id}:${k}`;
+    setHabitDone((s) => ({ ...s, [key]: next }));
+    try {
+      await api("POST", "/api/wedding/check", { kind: "habit", id: h.id, date: k, done: next });
+      router.refresh();
+    } catch {
+      setHabitDone((s) => ({ ...s, [key]: !next }));
+    }
+  }
+
+  /** 주간 띠에서 한 주 넘기기 — 이 달 범위를 벗어나면 그 달을 새로 불러온다. */
+  function shiftWeek(dir: -1 | 1) {
+    const k = addDays(selected, dir * 7);
+    if (k.startsWith(month)) setSelected(k);
+    else router.push(`/wedding/calendar?d=${k}&v=${mode}`, { scroll: false });
+  }
 
   // 달력을 옆으로 밀면(스와이프) 이전 달/다음 달로 넘어간다. 손가락을 따라 살짝 움직여 보여준다.
   const touch = useRef<{ x: number; y: number; horizontal: boolean | null } | null>(null);
@@ -98,7 +180,7 @@ export function CalendarView({ me, members, events, ddays, trips, weddingDate, s
     if (Math.abs(drag) > 60) {
       const dir = drag < 0 ? 1 : -1;
       setLeaving(-dir);
-      router.push(`/wedding/calendar?m=${addMonths(month, dir)}`, { scroll: false });
+      router.push(q(addMonths(month, dir)), { scroll: false });
     } else {
       setDrag(0);
     }
@@ -113,6 +195,16 @@ export function CalendarView({ me, members, events, ddays, trips, weddingDate, s
     () => (filter === "all" ? events : events.filter((e) => e.ownerId === filter)),
     [events, filter],
   );
+  const visibleTodos = useMemo(
+    () => (filter === "all" ? todos : todos.filter((t) => t.ownerId === filter)),
+    [todos, filter],
+  );
+  const visibleHabits = useMemo(
+    () => (filter === "all" ? habits : habits.filter((h) => h.ownerId === filter)),
+    [habits, filter],
+  );
+  const todosOn = (k: string) => visibleTodos.filter((t) => t.date === k);
+  const habitsOn = (k: string) => visibleHabits.filter((h) => habitActiveOn(h, k));
   const occurrences = useMemo(() => expandEvents(visible, gridStart, gridEnd), [visible, gridStart, gridEnd]);
 
   // 기념일(디데이)과 결혼식도 달력에 함께 표시한다.
@@ -135,6 +227,82 @@ export function CalendarView({ me, members, events, ddays, trips, weddingDate, s
   }, [ddays, trips, weddingDate, startDate, gridStart, gridEnd]);
 
   const dayItems = occurrences.filter((o) => o.start <= selected && o.end >= selected);
+  const dayTodos = todosOn(selected);
+  const dayHabits = habitsOn(selected);
+
+  function openTodo(date: string) {
+    setError("");
+    setTodoDraft({ title: "", ownerId: me.id, date, done: false, color: null, memo: "" });
+  }
+  function openHabit(date: string) {
+    setError("");
+    setHabitDraft({ title: "", ownerId: me.id, weekdays: "0123456", startDate: date, endDate: null, color: null });
+  }
+  function openAdd() {
+    // 할일·습관 화면에서는 바로 그 종류를 만든다.
+    if (mode === "todo") openTodo(selected);
+    else if (mode === "habit") openHabit(selected);
+    else setMenuOpen(true);
+  }
+
+  async function saveTodo() {
+    if (!todoDraft) return;
+    const body = { ...todoDraft, done: todoDraft.id ? (todoDone[todoDraft.id] ?? todoDraft.done) : false };
+    if (await run(() => api(todoDraft.id ? "PUT" : "POST", "/api/wedding/todos", body))) setTodoDraft(null);
+  }
+  async function saveHabit() {
+    if (!habitDraft) return;
+    if (await run(() => api(habitDraft.id ? "PUT" : "POST", "/api/wedding/habits", habitDraft))) setHabitDraft(null);
+  }
+
+  const todoList = (list: WeddingTodo[]) => (
+    <ul>
+      {list.map((t) => (
+        <TodoRow
+          key={t.id}
+          todo={t}
+          done={isTodoDone(t)}
+          members={members}
+          meId={me.id}
+          onToggle={() => toggleTodo(t)}
+          onOpen={() => {
+            setError("");
+            setTodoDraft({ ...t, done: isTodoDone(t) });
+          }}
+        />
+      ))}
+    </ul>
+  );
+  const habitList = (list: WeddingHabit[]) => (
+    <ul>
+      {list.map((h) => {
+        // 방금 누른 체크(아직 서버 반영 전)까지 합쳐서 연속 일수를 센다.
+        const checks = new Set(h.checks);
+        for (const [key, on] of Object.entries(habitDone)) {
+          if (!key.startsWith(`${h.id}:`)) continue;
+          const k = key.slice(key.indexOf(":") + 1);
+          if (on) checks.add(k);
+          else checks.delete(k);
+        }
+        const withLocal = { ...h, checks: [...checks] };
+        return (
+          <HabitRow
+            key={h.id}
+            habit={h}
+            done={isHabitDone(h, selected)}
+            streak={habitStreak(withLocal, selected > today ? today : selected, addDays)}
+            members={members}
+            meId={me.id}
+            onToggle={() => toggleHabit(h, selected)}
+            onOpen={() => {
+              setError("");
+              setHabitDraft({ id: h.id, title: h.title, ownerId: h.ownerId, weekdays: h.weekdays, startDate: h.startDate, endDate: h.endDate, color: h.color });
+            }}
+          />
+        );
+      })}
+    </ul>
+  );
 
   function openNew(date: string) {
     setError("");
@@ -173,22 +341,57 @@ export function CalendarView({ me, members, events, ddays, trips, weddingDate, s
     <>
       <header className="flex items-center justify-between px-5 pb-2 pt-7">
         <div className="flex items-center gap-1">
-          <Link href={`/wedding/calendar?m=${addMonths(month, -1)}`} className="px-2 text-2xl text-[#bbb]" aria-label="이전 달">
+          <Link href={q(addMonths(month, -1))} className="px-2 text-2xl text-[#bbb]" aria-label="이전 달">
             ‹
           </Link>
           <h1 className="text-[24px] font-bold tracking-tight">
             {Number(month.slice(0, 4))}년 {Number(month.slice(5))}월
           </h1>
-          <Link href={`/wedding/calendar?m=${addMonths(month, 1)}`} className="px-2 text-2xl text-[#bbb]" aria-label="다음 달">
+          <Link href={q(addMonths(month, 1))} className="px-2 text-2xl text-[#bbb]" aria-label="다음 달">
             ›
           </Link>
         </div>
         {!today.startsWith(month) && (
-          <Link href="/wedding/calendar" className="rounded-full bg-[#f3f4f6] px-3 py-1.5 text-[13px] font-medium">
+          <Link
+            href={`/wedding/calendar${mode === "calendar" ? "" : `?v=${mode}`}`}
+            className="rounded-full bg-[#f3f4f6] px-3 py-1.5 text-[13px] font-medium"
+          >
             오늘
           </Link>
         )}
+        {today.startsWith(month) && selected !== today && mode !== "calendar" && (
+          <button
+            type="button"
+            onClick={() => setSelected(today)}
+            className="rounded-full bg-[#f3f4f6] px-3 py-1.5 text-[13px] font-medium"
+          >
+            오늘
+          </button>
+        )}
       </header>
+
+      <div className="mx-5 mb-2 grid grid-cols-3 rounded-2xl bg-[#f3f4f6] p-1" role="tablist">
+        {(
+          [
+            ["calendar", "📅 캘린더"],
+            ["todo", "☑️ 할일"],
+            ["habit", "◎ 습관"],
+          ] as const
+        ).map(([k, label]) => (
+          <button
+            key={k}
+            type="button"
+            role="tab"
+            aria-selected={mode === k}
+            onClick={() => setMode(k)}
+            className={`rounded-xl py-2 text-[14px] font-semibold transition ${
+              mode === k ? "bg-white text-[#222] shadow-sm" : "text-[#9a9ea6]"
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
 
       <div className="flex gap-2 overflow-x-auto px-5 pb-2 pt-1">
         {[
@@ -208,6 +411,17 @@ export function CalendarView({ me, members, events, ddays, trips, weddingDate, s
         ))}
       </div>
 
+      {mode !== "calendar" ? (
+        <WeekStrip
+          selected={selected}
+          today={today}
+          onSelect={setSelected}
+          onShift={shiftWeek}
+          hasDot={(k) =>
+            mode === "todo" ? todosOn(k).some((t) => !isTodoDone(t)) : habitsOn(k).some((h) => !isHabitDone(h, k))
+          }
+        />
+      ) : (
       <div
         className="touch-pan-y overflow-hidden px-3"
         onTouchStart={onTouchStart}
@@ -238,7 +452,16 @@ export function CalendarView({ me, members, events, ddays, trips, weddingDate, s
             const key = addDays(gridStart, i);
             const inMonth = key.startsWith(month);
             const items = occurrences.filter((o) => o.start <= key && o.end >= key);
+            const cellTodos = todosOn(key);
+            // 습관은 오늘까지만 달성 현황(◎ 2/3)을 보여준다(앞으로의 날은 비워둔다).
+            const cellHabits = key <= today ? habitsOn(key) : [];
+            const habitDoneCount = cellHabits.filter((h) => isHabitDone(h, key)).length;
             const mark = marks.get(key);
+            // 칸에 들어가는 줄 수(약 4줄)를 일정 → 할일 → 습관 순서로 나눠 쓴다.
+            const rows = 4 - (mark ? 1 : 0) - (cellHabits.length ? 1 : 0);
+            const shownEvents = items.slice(0, rows);
+            const shownTodos = cellTodos.slice(0, Math.max(0, rows - shownEvents.length));
+            const hidden = items.length + cellTodos.length - shownEvents.length - shownTodos.length;
             const isSel = key === selected;
             const isToday = key === today;
             const dow = i % 7;
@@ -260,12 +483,12 @@ export function CalendarView({ me, members, events, ddays, trips, weddingDate, s
                   {Number(key.slice(8))}
                 </span>
                 {mark && <span className="truncate px-0.5 text-[10px] leading-4 text-[#ff9f1c]">{mark[0]}</span>}
-                {items.slice(0, mark ? 2 : 3).map((o) => (
+                {shownEvents.map((o) => (
                   <span
                     key={`${o.event.id}-${o.start}`}
                     className={`mt-0.5 rounded px-1 text-[10px] text-white ${
                       // 그날 일정이 하나뿐이면 이름이 다 보이도록 줄바꿈(칸 높이만큼)
-                      items.length === 1
+                      items.length === 1 && cellTodos.length === 0 && cellHabits.length === 0
                         ? `break-all py-px leading-[13px] ${mark ? "line-clamp-3" : "line-clamp-4"}`
                         : "truncate leading-4"
                     }`}
@@ -274,29 +497,89 @@ export function CalendarView({ me, members, events, ddays, trips, weddingDate, s
                     {o.event.title}
                   </span>
                 ))}
-                {items.length > (mark ? 2 : 3) && (
-                  <span className="text-center text-[10px] leading-3 text-[#999]">+{items.length - (mark ? 2 : 3)}</span>
+                {shownTodos.map((t) => {
+                  const done = isTodoDone(t);
+                  return (
+                    <span
+                      key={`t${t.id}`}
+                      className={`mt-0.5 flex items-center gap-0.5 truncate text-[10px] leading-4 ${done ? "line-through opacity-50" : ""}`}
+                      style={{ color: todoColor(t, members) }}
+                    >
+                      <CheckSquare done={done} color={todoColor(t, members)} size={9} />
+                      <span className="truncate">{t.title}</span>
+                    </span>
+                  );
+                })}
+                {hidden > 0 && <span className="text-center text-[10px] leading-3 text-[#999]">+{hidden}</span>}
+                {cellHabits.length > 0 && (
+                  <span
+                    className={`mt-0.5 flex items-center justify-center gap-0.5 text-[9px] leading-3 ${
+                      habitDoneCount === cellHabits.length ? "font-semibold text-[#4cb87a]" : "text-[#aaa]"
+                    }`}
+                  >
+                    ◎ {habitDoneCount}/{cellHabits.length}
+                  </span>
                 )}
               </button>
             );
           })}
         </div>
       </div>
+      )}
 
       <section className="px-5 pb-32 pt-4">
-        <div className="mb-3 flex items-center justify-between">
-          <h2 className="text-[17px] font-bold">{formatLongDate(selected)}</h2>
-          <button type="button" onClick={() => openNew(selected)} className="text-[14px] font-semibold text-[#ff9f1c]">
-            + 일정
+        <div className="mb-3 flex items-center justify-between border-b border-[#eee] pb-2.5">
+          <h2 className="text-[17px] font-bold">
+            {formatLongDate(selected)}
+            {selected === today && <span className="ml-1 text-[#ff9f1c]">· 오늘</span>}
+          </h2>
+          <button type="button" onClick={openAdd} className="text-[14px] font-semibold text-[#ff9f1c]">
+            + {mode === "todo" ? "할일" : mode === "habit" ? "습관" : "추가"}
           </button>
         </div>
+
+        {mode === "todo" &&
+          (dayTodos.length === 0 ? (
+            <button
+              type="button"
+              onClick={() => openTodo(selected)}
+              className="w-full rounded-2xl bg-[#f6f7f9] px-4 py-6 text-center text-[14px] text-[#999]"
+            >
+              할일이 없어요 · 눌러서 추가
+            </button>
+          ) : (
+            todoList(dayTodos)
+          ))}
+
+        {mode === "habit" &&
+          (dayHabits.length === 0 ? (
+            <button
+              type="button"
+              onClick={() => openHabit(selected)}
+              className="w-full rounded-2xl bg-[#f6f7f9] px-4 py-6 text-center text-[14px] text-[#999]"
+            >
+              이날 할 습관이 없어요 · 눌러서 만들기
+            </button>
+          ) : (
+            <>
+              <p className="mb-1 px-1 text-[13px] text-[#999]">
+                {dayHabits.filter((h) => isHabitDone(h, selected)).length}/{dayHabits.length} 완료
+              </p>
+              {habitList(dayHabits)}
+            </>
+          ))}
+
+        {mode === "calendar" && (
+        <>
         {marks.get(selected)?.map((m) => (
           <div key={m} className="mb-2 rounded-2xl bg-[#fff1dc] px-4 py-3 text-[15px] font-medium text-[#b86e0c]">
             {m}
           </div>
         ))}
         {dayItems.length === 0 && !marks.get(selected) ? (
-          <p className="rounded-2xl bg-[#f6f7f9] px-4 py-6 text-center text-[14px] text-[#999]">일정이 없어요</p>
+          dayTodos.length === 0 && dayHabits.length === 0 && (
+            <p className="rounded-2xl bg-[#f6f7f9] px-4 py-6 text-center text-[14px] text-[#999]">일정이 없어요</p>
+          )
         ) : (
           <ul className="space-y-2">
             {dayItems.map((o) => (
@@ -337,9 +620,62 @@ export function CalendarView({ me, members, events, ddays, trips, weddingDate, s
             ))}
           </ul>
         )}
+        {dayTodos.length > 0 && (
+          <div className="mt-5">
+            <h3 className="mb-0.5 px-1 text-[14px] font-semibold text-[#888]">☑️ 할일</h3>
+            {todoList(dayTodos)}
+          </div>
+        )}
+        {dayHabits.length > 0 && (
+          <div className="mt-5">
+            <h3 className="mb-0.5 px-1 text-[14px] font-semibold text-[#888]">
+              ◎ 습관 · {dayHabits.filter((h) => isHabitDone(h, selected)).length}/{dayHabits.length}
+            </h3>
+            {habitList(dayHabits)}
+          </div>
+        )}
+        </>
+        )}
       </section>
 
-      <Fab label="일정 추가" onClick={() => openNew(selected)} />
+      <Fab label="추가" onClick={openAdd} />
+
+      <AddMenu
+        open={menuOpen}
+        onClose={() => setMenuOpen(false)}
+        onPick={(k) => {
+          setMenuOpen(false);
+          if (k === "event") openNew(selected);
+          else if (k === "todo") openTodo(selected);
+          else openHabit(selected);
+        }}
+      />
+
+      <TodoSheet
+        draft={todoDraft}
+        setDraft={setTodoDraft}
+        members={members}
+        meId={me.id}
+        busy={busy}
+        error={error}
+        onSave={saveTodo}
+        onDelete={async () => {
+          if (todoDraft?.id && (await run(() => api("DELETE", `/api/wedding/todos?id=${todoDraft.id}`)))) setTodoDraft(null);
+        }}
+      />
+
+      <HabitSheet
+        draft={habitDraft}
+        setDraft={setHabitDraft}
+        members={members}
+        meId={me.id}
+        busy={busy}
+        error={error}
+        onSave={saveHabit}
+        onDelete={async () => {
+          if (habitDraft?.id && (await run(() => api("DELETE", `/api/wedding/habits?id=${habitDraft.id}`)))) setHabitDraft(null);
+        }}
+      />
 
       <Sheet open={!!draft} title={draft?.id ? "일정 수정하기" : "일정 생성하기"} onClose={() => setDraft(null)}>
         {draft && (
