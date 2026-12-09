@@ -7,7 +7,7 @@
  * 눌러서 체크하는 목록(UITable)이 열린다.
  */
 /** 스크립트가 바뀔 때마다 올린다 — 체크 목록·▶ 메뉴에 표시돼서 새 스크립트를 붙였는지 확인할 수 있다. */
-export const WIDGET_SCRIPT_VERSION = "v5";
+export const WIDGET_SCRIPT_VERSION = "v6";
 
 export function widgetScript(origin: string, token: string): string {
   const api = JSON.stringify(`${origin}/api/wedding/widget?t=${token}`);
@@ -224,26 +224,39 @@ const ORANGE = new Color("#ff9f1c");
 const dayColor = (k) => (dow(k) === 0 ? new Color("#e2553f") : dow(k) === 6 ? new Color("#3a8ee6") : INK);
 const WEEK = ["일", "월", "화", "수", "목", "금", "토"];
 
+// 날짜 숫자. 고정 크기 칸 안에 여백(spacer)을 넣으면 아이폰에서 숫자가 잘려서,
+// 오늘(동그라미)만 고정 크기로 두고 나머지는 글자만 놓는다. 좁아도 줄여서라도 다 보이게 한다.
 function dayNumber(parent, k, cal, fontSize, circle) {
   const line = parent.addStack();
   line.addSpacer();
-  const n = line.addStack();
-  n.size = new Size(circle, circle);
-  n.centerAlignContent();
-  n.addSpacer();
-  const t = n.addText(String(Number(k.slice(8))));
-  n.addSpacer();
+  const label = String(Number(k.slice(8)));
+  let t;
   if (k === cal.today) {
+    const n = line.addStack();
+    n.size = new Size(circle, circle);
     n.backgroundColor = ORANGE;
     n.cornerRadius = circle / 2;
+    n.centerAlignContent();
+    t = n.addText(label);
     t.font = Font.boldSystemFont(fontSize);
     t.textColor = Color.white();
   } else {
+    t = line.addText(label);
     t.font = Font.systemFont(fontSize);
     t.textColor = dayColor(k);
     if (!k.startsWith(cal.month)) t.textOpacity = 0.35;
   }
+  t.lineLimit = 1;
+  t.minimumScaleFactor = 0.5;
   line.addSpacer();
+}
+
+const LINE = Color.dynamic(new Color("#e5e5ea"), new Color("#3a3a3c"));
+/** 주 사이 구분선 */
+function hline(parent, width) {
+  const l = parent.addStack();
+  l.size = new Size(width, 0.5);
+  l.backgroundColor = LINE;
 }
 
 function bars(cell, items, width, maxBars, fontSize, barH) {
@@ -303,17 +316,18 @@ function drawMonth(w, cal, size) {
   title(w, Number(cal.month.slice(5)) + "월", 15);
   w.addSpacer(4);
   weekdayRow(w, cw, 9);
-  const rowH = Math.floor((size.height - pad * 2 - 2 - 22 - 13) / rows);
-  const maxBars = Math.max(0, Math.floor((rowH - 17) / 11));
+  const rowH = Math.floor((size.height - pad * 2 - 2 - 22 - 13 - rows) / rows);
+  const maxBars = Math.max(0, Math.floor((rowH - 22) / 11));
   for (let r = 0; r < rows; r++) {
+    hline(w, cw * 7);
     const row = w.addStack();
     for (let c = 0; c < 7; c++) {
       const k = addDays(cal.from, r * 7 + c);
       const cell = row.addStack();
       cell.layoutVertically();
       cell.size = new Size(cw, rowH);
-      cell.setPadding(1, 1, 0, 1);
-      dayNumber(cell, k, cal, 10, 15);
+      cell.setPadding(2, 1, 0, 1);
+      dayNumber(cell, k, cal, 11, 19);
       cell.addSpacer(1);
       bars(cell, cal.days[k] || [], cw - 2, maxBars, 8, 10);
       cell.addSpacer();
@@ -331,8 +345,10 @@ function drawWeek(w, cal, size) {
   title(w, Number(start.slice(5, 7)) + "월 " + Number(start.slice(8)) + "일 ~ " + (start.slice(5, 7) === end.slice(5, 7) ? "" : Number(end.slice(5, 7)) + "월 ") + Number(end.slice(8)) + "일", 13);
   w.addSpacer(4);
   weekdayRow(w, cw, 9);
-  const colH = size.height - pad * 2 - 18 - 13 - 4;
-  const maxBars = Math.max(0, Math.floor((colH - 22) / 13));
+  hline(w, cw * 7);
+  w.addSpacer(3);
+  const colH = size.height - pad * 2 - 18 - 13 - 8;
+  const maxBars = Math.max(0, Math.floor((colH - 28) / 13));
   const row = w.addStack();
   for (let i = 0; i < 7; i++) {
     const k = addDays(start, i);
@@ -340,7 +356,7 @@ function drawWeek(w, cal, size) {
     cell.layoutVertically();
     cell.size = new Size(cw, colH);
     cell.setPadding(1, 1, 0, 1);
-    dayNumber(cell, k, cal, 13, 20);
+    dayNumber(cell, k, cal, 14, 24);
     cell.addSpacer(2);
     bars(cell, cal.days[k] || [], cw - 2, maxBars, 9, 12);
     cell.addSpacer();
@@ -368,7 +384,7 @@ function drawMini(w, cal, size) {
       const cell = row.addStack();
       cell.layoutVertically();
       cell.size = new Size(cw, rowH);
-      dayNumber(cell, k, cal, 8, 13);
+      dayNumber(cell, k, cal, 8, 14);
       const dotLine = cell.addStack();
       dotLine.addSpacer();
       const dot = dotLine.addStack();
