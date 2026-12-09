@@ -30,12 +30,21 @@ if (!coachName) {
   }
 }
 
-const family = config.runsInWidget ? config.widgetFamily || "systemLarge" : "systemLarge";
+// Scriptable의 config.widgetFamily 값은 "small"/"medium"/"large"/"extraLarge"다
+// ("systemSmall"처럼 WidgetKit 내부 이름이 아니다 — 예전 버전은 이 문자열이
+// 틀려서 위젯 크기를 못 알아보고 항상 "오늘 치만" 보여주는 버그가 있었다).
+const family = config.runsInWidget ? config.widgetFamily || "large" : "large";
+const isWide = family === "medium" || family === "large" || family === "extraLarge";
+
+function timeLabel(hour, minute) {
+  return minute ? \`\${hour}:\${String(minute).padStart(2, "0")}\` : \`\${hour}시\`;
+}
+
 const w = new ListWidget();
 w.url = coachName ? \`\${APP_BASE}?coach=\${encodeURIComponent(coachName)}\` : APP_BASE;
 w.refreshAfterDate = new Date(Date.now() + 15 * 60 * 1000);
 w.backgroundColor = Color.white();
-w.setPadding(12, 12, 10, 12);
+w.setPadding(10, 10, 8, 10);
 
 const ink = new Color("#222222");
 const dim = new Color("#9a9ea6");
@@ -43,54 +52,55 @@ const dim = new Color("#9a9ea6");
 const head = w.addStack();
 head.centerAlignContent();
 const title = head.addText(data ? \`\${data.coachName} · \${data.weekLabel}\` : coachName || "코치 스케줄");
-title.font = Font.boldSystemFont(family === "systemSmall" ? 11 : 13);
+title.font = Font.boldSystemFont(family === "small" ? 10 : 12);
 title.textColor = new Color("#ff6b57");
 title.lineLimit = 1;
-w.addSpacer(6);
+w.addSpacer(5);
 
 if (errorMsg || !data) {
   const t = w.addText(errorMsg || "불러오지 못했어요");
   t.font = Font.systemFont(12);
   t.textColor = dim;
   w.addSpacer();
-} else if (family === "systemLarge" || family === "systemExtraLarge") {
-  // 큰 위젯: 월~토 6일을 가로로 나란히.
+} else if (isWide) {
+  // 중간 이상 위젯: 월~토 6일을 가로로 나란히, 시간·이름·회차를 최대한 작게.
   const row = w.addStack();
-  row.spacing = 4;
+  row.spacing = 3;
+  const perDayMax = family === "medium" ? 3 : 8;
   for (const day of data.days) {
     const col = row.addStack();
     col.layoutVertically();
     col.size = new Size(0, 0);
     const dayHead = col.addText(\`\${day.weekday} \${Number(day.date.slice(5, 7))}/\${Number(day.date.slice(8, 10))}\`);
-    dayHead.font = Font.boldSystemFont(10);
+    dayHead.font = Font.boldSystemFont(9);
     dayHead.textColor = ink;
-    col.addSpacer(3);
-    const shown = day.items.slice(0, 6);
+    col.addSpacer(2);
+    const shown = day.items.slice(0, perDayMax);
     for (const it of shown) {
-      const name = col.addText(it.name);
-      name.font = Font.systemFont(9.5);
-      name.textColor = ink;
-      name.lineLimit = 1;
+      const line1 = col.addText(\`\${timeLabel(it.hour, it.minute)} \${it.name}\`);
+      line1.font = Font.systemFont(8);
+      line1.textColor = ink;
+      line1.lineLimit = 1;
       if (it.total > 0) {
         const prog = col.addText(\`\${it.ordinal}/\${it.total}\`);
-        prog.font = Font.systemFont(8.5);
+        prog.font = Font.systemFont(7);
         prog.textColor = dim;
       }
-      col.addSpacer(3);
+      col.addSpacer(2);
     }
     if (day.items.length === 0) {
       const none = col.addText("-");
-      none.font = Font.systemFont(9.5);
+      none.font = Font.systemFont(8);
       none.textColor = dim;
     } else if (day.items.length > shown.length) {
       const more = col.addText(\`+\${day.items.length - shown.length}\`);
-      more.font = Font.systemFont(8.5);
+      more.font = Font.systemFont(7);
       more.textColor = dim;
     }
     col.addSpacer();
   }
 } else {
-  // 작은/중간 위젯: 공간이 부족해 오늘 치만 세로 목록으로 보여준다.
+  // 작은 위젯: 공간이 부족해 오늘 치만 세로 목록으로 보여준다.
   // toISOString()은 UTC 기준이라 자정 전후 7~9시간은 날짜가 하루 밀리므로,
   // 기기(한국) 로컬 날짜 구성요소로 직접 조합한다.
   const now = new Date();
@@ -98,7 +108,7 @@ if (errorMsg || !data) {
   const todayKey = \`\${now.getFullYear()}-\${pad(now.getMonth() + 1)}-\${pad(now.getDate())}\`;
   const today = data.days.find((d) => d.date === todayKey);
   const items = today ? today.items : [];
-  const max = family === "systemSmall" ? 4 : 8;
+  const max = 5;
   if (items.length === 0) {
     const t = w.addText("오늘 수업 없음");
     t.font = Font.systemFont(12);
@@ -106,15 +116,16 @@ if (errorMsg || !data) {
   } else {
     const shown = items.slice(0, max);
     for (const it of shown) {
-      const line = w.addText(it.total > 0 ? \`\${it.name} \${it.ordinal}/\${it.total}\` : it.name);
-      line.font = Font.systemFont(12);
+      const prefix = \`\${timeLabel(it.hour, it.minute)} \${it.name}\`;
+      const line = w.addText(it.total > 0 ? \`\${prefix} \${it.ordinal}/\${it.total}\` : prefix);
+      line.font = Font.systemFont(10.5);
       line.textColor = ink;
       line.lineLimit = 1;
       w.addSpacer(2);
     }
     if (items.length > shown.length) {
       const more = w.addText(\`+ \${items.length - shown.length}명 더\`);
-      more.font = Font.systemFont(11);
+      more.font = Font.systemFont(10);
       more.textColor = dim;
     }
   }
@@ -153,7 +164,7 @@ if (config.runsInWidget) {
       } else {
         for (const it of day.items) {
           const row = new UITableRow();
-          row.addText(it.name, it.total > 0 ? \`\${it.ordinal}/\${it.total}\` : "");
+          row.addText(\`\${timeLabel(it.hour, it.minute)}  \${it.name}\`, it.total > 0 ? \`\${it.ordinal}/\${it.total}\` : "");
           table.addRow(row);
         }
       }

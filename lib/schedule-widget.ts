@@ -31,6 +31,8 @@ export interface CoachWeekScheduleItem {
   name: string;
   ordinal: number;
   total: number;
+  hour: number;
+  minute: number;
 }
 
 export interface CoachWeekScheduleDay {
@@ -70,7 +72,13 @@ export async function getCoachWeekScheduleByName(coachName: string): Promise<Coa
     if (!s.member_name) continue;
     const day = byDate.get(s.session_date);
     if (!day) continue;
-    day.items.push({ name: s.member_name, ordinal: Number(s.ordinal ?? 0), total: Number(s.total_sessions ?? 0) });
+    day.items.push({
+      name: s.member_name,
+      ordinal: Number(s.ordinal ?? 0),
+      total: Number(s.total_sessions ?? 0),
+      hour: s.session_hour,
+      minute: s.session_minute,
+    });
   }
 
   const [, mm1, dd1] = monday.split("-");
