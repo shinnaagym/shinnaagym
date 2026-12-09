@@ -52,6 +52,8 @@ const line = new Color("#d9cfb8");
 const dim = new Color("#16241f", 0.45);
 
 // 종류별 글자색 — 실제 스케줄표의 PT 수업/상담/개인 일정/수업 불가 구분과 맞춘다.
+// "오늘" 강조에도 같은 팔레트의 sage를 쓰므로, 코랄은 "수업 불가"·제목
+// 하나만 가리키게 남겨둔다(한 색이 두 가지 뜻을 가지면 한눈에 헷갈린다).
 function kindColor(kind) {
   if (kind === "consultation") return sage;
   if (kind === "blocked") return coral;
@@ -59,11 +61,22 @@ function kindColor(kind) {
   return ink;
 }
 
+// 상담은 색(sage)만으로는 옅어서 눈에 잘 안 띄어 기호를 하나 더 붙인다.
+// "상담 - "처럼 글자를 붙이면 좁은 칸에서 정작 이름이 잘리므로 기호 하나로 줄였다.
+function kindIcon(kind) {
+  return kind === "consultation" ? "💬" : "";
+}
+function itemLabel(item) {
+  const minutePrefix = item.minute ? \`(\${item.minute})\` : "";
+  return \`\${minutePrefix}\${kindIcon(item.kind)}\${item.name}\`;
+}
+
 // toISOString()은 UTC 기준이라 자정 전후 7~9시간은 날짜가 하루 밀리므로,
 // 기기(한국) 로컬 날짜 구성요소로 직접 조합한다.
 const now = new Date();
 const pad = (n) => String(n).padStart(2, "0");
 const todayKey = \`\${now.getFullYear()}-\${pad(now.getMonth() + 1)}-\${pad(now.getDate())}\`;
+const nowHour = now.getHours();
 
 const w = new ListWidget();
 w.url = coachName ? \`\${APP_BASE}?coach=\${encodeURIComponent(coachName)}\` : APP_BASE;
@@ -87,7 +100,8 @@ if (errorMsg || !data) {
 } else if (isGrid) {
   // 큰 위젯: 실제 스케줄표처럼 맨 왼쪽에 시간(9~21시) 축, 오른쪽에 월~토 6일
   // 칸을 나란히 둔 달력 그리드. 칸 사이에 실선을 긋고, 오늘 요일 칸은
-  // 코랄색으로, 한 줄씩은 옅은 줄무늬로 구분해 표가 한눈에 들어오게 한다.
+  // sage색으로, 그중 지금 시간대는 한 번 더 진하게, 한 줄씩은 옅은
+  // 줄무늬로 구분해 표가 한눈에 들어오게 한다.
   const timeColW = 20;
   const dayColW = 50;
   const headerCellH = 13;
@@ -112,10 +126,10 @@ if (errorMsg || !data) {
     const isToday = day.date === todayKey;
     const cell = headerRow.addStack();
     cell.size = new Size(dayColW, headerCellH);
-    if (isToday) cell.backgroundColor = new Color("#e2734f", 0.14);
+    if (isToday) cell.backgroundColor = new Color("#7fa694", 0.18);
     const t = cell.addText(\`\${day.weekday}\${Number(day.date.slice(8, 10))}\`);
     t.font = Font.boldSystemFont(8);
-    t.textColor = isToday ? coral : ink;
+    t.textColor = isToday ? sage : ink;
     t.lineLimit = 1;
     t.centerAlignText();
     vLine(headerRow, headerCellH);
@@ -130,6 +144,9 @@ if (errorMsg || !data) {
   const checklistRows = Math.max(0, ...data.days.map((d) => d.checklist.length));
   for (let i = 0; i < checklistRows; i++) {
     const rowStack = w.addStack();
+    // 체크리스트는 수업 시간표와 다른 종류의 내용이라는 걸 알 수 있게,
+    // 아래 시간표의 홀짝 줄무늬와 구분되는 고정 배경을 둔다(섹션 구분).
+    rowStack.backgroundColor = bone;
     rowStack.addSpacer(timeColW);
     vLine(rowStack, rowCellH);
     for (const day of data.days) {
@@ -165,16 +182,19 @@ if (errorMsg || !data) {
     vLine(rowStack, rowCellH);
     for (const day of data.days) {
       const isToday = day.date === todayKey;
+      const isNow = isToday && hour === nowHour;
       const cell = rowStack.addStack();
       cell.layoutVertically();
       cell.centerAlignContent();
       cell.size = new Size(dayColW, rowCellH);
-      if (isToday) cell.backgroundColor = new Color("#e2734f", 0.08);
+      // "오늘" 칸 전체는 옅게, 그중 "지금" 시간대만 한 번 더 진하게 눈에
+      // 띄게 해서 코치가 뭘 먼저 봐야 할지 바로 알 수 있게 한다.
+      if (isNow) cell.backgroundColor = new Color("#7fa694", 0.3);
+      else if (isToday) cell.backgroundColor = new Color("#7fa694", 0.1);
       const item = day.items.find((it) => it.hour === hour);
       if (item) {
-        const label = item.minute ? \`(\${item.minute})\${item.name}\` : item.name;
-        const name = cell.addText(label);
-        name.font = Font.systemFont(8);
+        const name = cell.addText(itemLabel(item));
+        name.font = Font.boldSystemFont(8);
         name.textColor = kindColor(item.kind);
         name.lineLimit = 1;
         name.centerAlignText();
@@ -204,7 +224,7 @@ if (errorMsg || !data) {
     col.addSpacer(2);
     const shown = day.items.slice(0, perDayMax);
     for (const it of shown) {
-      const line1 = col.addText(\`\${timeLabel(it.hour, it.minute)} \${it.name}\`);
+      const line1 = col.addText(\`\${timeLabel(it.hour, it.minute)} \${kindIcon(it.kind)}\${it.name}\`);
       line1.font = Font.systemFont(8);
       line1.textColor = kindColor(it.kind);
       line1.lineLimit = 1;
@@ -238,7 +258,7 @@ if (errorMsg || !data) {
   } else {
     const shown = items.slice(0, max);
     for (const it of shown) {
-      const prefix = \`\${timeLabel(it.hour, it.minute)} \${it.name}\`;
+      const prefix = \`\${timeLabel(it.hour, it.minute)} \${kindIcon(it.kind)}\${it.name}\`;
       const line = w.addText(it.total > 0 ? \`\${prefix} \${it.ordinal}/\${it.total}\` : prefix);
       line.font = Font.systemFont(10.5);
       line.textColor = kindColor(it.kind);
@@ -293,7 +313,7 @@ if (config.runsInWidget) {
       } else {
         for (const it of day.items) {
           const row = new UITableRow();
-          const nameCell = row.addText(\`\${timeLabel(it.hour, it.minute)}  \${it.name}\`, it.total > 0 ? \`\${it.ordinal}/\${it.total}\` : "");
+          const nameCell = row.addText(\`\${timeLabel(it.hour, it.minute)}  \${kindIcon(it.kind)}\${it.name}\`, it.total > 0 ? \`\${it.ordinal}/\${it.total}\` : "");
           nameCell.titleColor = kindColor(it.kind);
           table.addRow(row);
         }
