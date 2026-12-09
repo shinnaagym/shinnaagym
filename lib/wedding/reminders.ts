@@ -151,6 +151,14 @@ export function activityMessage(
         body: `${v.title}${v.destination ? ` · ${v.destination}` : ""}`,
         url: "/wedding/trips",
       };
+    case "todos":
+      // '우리' 할일만 상대에게 알린다(개인 할일까지 알리면 너무 잦다).
+      if (v.owner_id !== null) return null;
+      return {
+        title: `✅ ${actor}님이 우리 할일을 추가했어요`,
+        body: `${String(v.date ?? "").slice(5).replace("-", "/")} ${v.title}`,
+        url: "/wedding/calendar",
+      };
     case "budget":
       return { title: `💍 ${actor}님이 결혼 준비 항목을 추가했어요`, body: String(v.item), url: "/wedding/budget" };
     default:

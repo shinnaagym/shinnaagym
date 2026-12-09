@@ -184,3 +184,26 @@ export const FLOW_LABELS = { fixed: "고정비", spent: "지출", invest: "투�
 export const MEMBER_COLORS = ["#7cc8f2", "#f6a5b9", "#9bd6a4", "#c6a8f0", "#f5c77a"];
 export const US_COLOR = "#ffb547";
 export const EVENT_COLORS = ["#ffb547", "#7cc8f2", "#f6a5b9", "#9bd6a4", "#c6a8f0", "#f28b6b", "#a0a8b5"];
+
+/** 할일: 날짜 하루에 붙는 체크 항목. ownerId null = 우리 */
+export interface WeddingTodo {
+  id: number;
+  ownerId: number | null;
+  title: string;
+  date: string; // YYYY-MM-DD
+  done: boolean;
+  color: string | null;
+  memo: string;
+}
+
+/** 습관: weekdays에 든 요일(0=일 … 6=토)마다 반복. 체크 기록은 날짜 목록. */
+export interface WeddingHabit {
+  id: number;
+  ownerId: number | null;
+  title: string;
+  weekdays: string; // 예: "0123456", "135"
+  startDate: string;
+  endDate: string | null;
+  color: string | null;
+  checks: string[]; // 체크한 날짜들
+}

@@ -10,6 +10,8 @@ import {
   type WeddingEvent,
   type WeddingExpense,
   type WeddingFixedCost,
+  type WeddingHabit,
+  type WeddingTodo,
   type WeddingInvite,
   type WeddingIncome,
   type WeddingMember,
@@ -417,6 +419,72 @@ export async function listTripPlans(tripId: number): Promise<WeddingTripPlan[]> 
 export async function listTripItems(tripId: number): Promise<WeddingTripItem[]> {
   const { rows } = await query<any>(`SELECT * FROM wedding_trip_items WHERE trip_id = $1 ORDER BY id`, [tripId]);
   return rows.map((r) => ({ id: r.id, tripId: r.trip_id, name: r.name, ownerId: r.owner_id, checked: r.checked }));
+}
+// ── 할일·습관 ──────────────────────────────────────────────────────────────
+
+function toTodo(r: any): WeddingTodo {
+  return { id: r.id, ownerId: r.owner_id, title: r.title, date: r.date, done: r.done, color: r.color, memo: r.memo };
+}
+
+/** from~to(포함) 날짜의 할일 */
+export async function listTodos(from: string, to: string): Promise<WeddingTodo[]> {
+  const { rows } = await query<any>(`SELECT * FROM wedding_todos WHERE date >= $1 AND date <= $2 ORDER BY date, id`, [from, to]);
+  return rows.map(toTodo);
+}
+
+/** 습관 전부 + from~to 사이의 체크 기록 */
+export async function listHabits(from: string, to: string): Promise<WeddingHabit[]> {
+  const [h, c] = await Promise.all([
+    query<any>(`SELECT * FROM wedding_habits ORDER BY id`),
+    query<any>(`SELECT habit_id, date FROM wedding_habit_checks WHERE date >= $1 AND date <= $2`, [from, to]),
+  ]);
+  const checks = new Map<number, string[]>();
+  for (const r of c.rows) checks.set(r.habit_id, [...(checks.get(r.habit_id) ?? []), r.date]);
+  return h.rows.map((r) => ({
+    id: r.id,
+    ownerId: r.owner_id,
+    title: r.title,
+    weekdays: r.weekdays,
+    startDate: r.start_date,
+    endDate: r.end_date,
+    color: r.color,
+    checks: checks.get(r.id) ?? [],
+  }));
+}
+
+export async function setHabitCheck(habitId: number, date: string, done: boolean): Promise<void> {
+  if (done) {
+    await query(
+      `INSERT INTO wedding_habit_checks (habit_id, date) SELECT id, $2 FROM wedding_habits WHERE id = $1
+       ON CONFLICT DO NOTHING`,
+      [habitId, date],
+    );
+  } else {
+    await query(`DELETE FROM wedding_habit_checks WHERE habit_id = $1 AND date = $2`, [habitId, date]);
+  }
+}
+
+export async function setTodoDone(id: number, done: boolean): Promise<boolean> {
+  const { rowCount } = await query(`UPDATE wedding_todos SET done = $2 WHERE id = $1`, [id, done]);
+  return (rowCount ?? 0) > 0;
+}
+
+// ── 잠금화면 위젯 토큰 ────────────────────────────────────────────────────
+
+export async function getWidgetToken(memberId: number, renew = false): Promise<string> {
+  if (!renew) {
+    const { rows } = await query<{ widget_token: string | null }>(`SELECT widget_token FROM wedding_members WHERE id = $1`, [memberId]);
+    if (rows[0]?.widget_token) return rows[0].widget_token;
+  }
+  const token = randomBytes(24).toString("base64url");
+  await query(`UPDATE wedding_members SET widget_token = $2 WHERE id = $1`, [memberId, token]);
+  return token;
+}
+
+export async function memberByWidgetToken(token: string): Promise<number | null> {
+  if (!token || token.length < 20) return null;
+  const { rows } = await query<{ id: number }>(`SELECT id FROM wedding_members WHERE widget_token = $1`, [token]);
+  return rows[0]?.id ?? null;
 }
 /* eslint-enable @typescript-eslint/no-explicit-any */
 

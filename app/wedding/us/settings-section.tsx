@@ -5,6 +5,7 @@ import { useState } from "react";
 import { MEMBER_COLORS, type WeddingInvite, type WeddingMember, type WeddingSettings } from "@/lib/wedding/types";
 import { ErrorText, api, inputCls, useMutate } from "../ui";
 import { PushCard } from "./push-card";
+import { WidgetCard } from "./widget-card";
 
 interface Props {
   me: WeddingMember;
@@ -169,6 +170,8 @@ export function SettingsSection({ me, members, invites, settings, origin }: Prop
         </Card>
 
         <PushCard />
+
+        <WidgetCard origin={origin} />
 
         <Card title="🙂 내 정보">
           <label className="mb-1 block text-[13px] text-[#888]">이름 (로그인할 때 써요)</label>

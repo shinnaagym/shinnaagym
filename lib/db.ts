@@ -134,7 +134,7 @@ const SEED_HOLIDAYS_2027: Array<[string, string]> = [
 // 무거운 CREATE/ALTER 블록 전체는 건너뛴다. 아래 마이그레이션 내용을 바꿀
 // 때는(컬럼/인덱스 추가 등) 반드시 이 숫자를 올려야 다음 콜드 스타트에서
 // 실제로 적용된다.
-const SCHEMA_VERSION = 65;
+const SCHEMA_VERSION = 66;
 
 function runFullMigration(): Promise<void> {
   return getPool()
@@ -1160,6 +1160,36 @@ function runFullMigration(): Promise<void> {
               checked BOOLEAN NOT NULL DEFAULT false
             );
             CREATE INDEX IF NOT EXISTS wedding_trip_items_trip_idx ON wedding_trip_items (trip_id);
+            -- 할일(날짜 하루짜리 체크 항목)과 습관(요일마다 반복, 날짜별 체크 기록).
+            -- widget_token은 아이폰 잠금화면 위젯(Scriptable)이 로그인 없이 그 사람의
+            -- 오늘 할일·습관만 읽어가는 개인 비밀 주소용이다.
+            CREATE TABLE IF NOT EXISTS wedding_todos (
+              id SERIAL PRIMARY KEY,
+              owner_id INTEGER REFERENCES wedding_members(id) ON DELETE SET NULL,
+              title TEXT NOT NULL,
+              date TEXT NOT NULL,
+              done BOOLEAN NOT NULL DEFAULT false,
+              color TEXT,
+              memo TEXT NOT NULL DEFAULT '',
+              created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+            );
+            CREATE INDEX IF NOT EXISTS wedding_todos_date_idx ON wedding_todos (date);
+            CREATE TABLE IF NOT EXISTS wedding_habits (
+              id SERIAL PRIMARY KEY,
+              owner_id INTEGER REFERENCES wedding_members(id) ON DELETE SET NULL,
+              title TEXT NOT NULL,
+              weekdays TEXT NOT NULL DEFAULT '0123456',
+              start_date TEXT NOT NULL,
+              end_date TEXT,
+              color TEXT,
+              created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+            );
+            CREATE TABLE IF NOT EXISTS wedding_habit_checks (
+              habit_id INTEGER NOT NULL REFERENCES wedding_habits(id) ON DELETE CASCADE,
+              date TEXT NOT NULL,
+              PRIMARY KEY (habit_id, date)
+            );
+            ALTER TABLE wedding_members ADD COLUMN IF NOT EXISTS widget_token TEXT UNIQUE;
             UPDATE wedding_fixed_costs
               SET start_month = to_char(created_at AT TIME ZONE 'Asia/Seoul', 'YYYY-MM')
               WHERE start_month IS NULL;
