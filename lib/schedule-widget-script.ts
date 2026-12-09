@@ -121,8 +121,46 @@ if (errorMsg || !data) {
   w.addSpacer();
 }
 
-if (config.runsInWidget) Script.setWidget(w);
-else await w.presentLarge();
+if (config.runsInWidget) {
+  // 위젯으로 쓸 때: 애플이 정한 가장 큰 홈 화면 위젯 크기(큰·4×4)까지만 가능하다.
+  Script.setWidget(w);
+} else {
+  // Scriptable 안에서 직접 실행했을 때(또는 공유 시트의 "홈 화면에 추가"로
+  // 만든 아이콘을 탭했을 때): 위젯 크기 제한이 없는 화면 꽉 찬 목록으로 보여준다.
+  const table = new UITable();
+  table.showSeparators = true;
+  if (errorMsg || !data) {
+    const row = new UITableRow();
+    row.addText(errorMsg || "불러오지 못했어요");
+    table.addRow(row);
+  } else {
+    const headRow = new UITableRow();
+    headRow.isHeader = true;
+    const headCell = headRow.addText(\`\${data.coachName} · \${data.weekLabel}\`);
+    headCell.titleColor = new Color("#ff6b57");
+    table.addRow(headRow);
+    for (const day of data.days) {
+      const dayRow = new UITableRow();
+      dayRow.isHeader = true;
+      const dayLabel = \`\${day.weekday} \${Number(day.date.slice(5, 7))}/\${Number(day.date.slice(8, 10))}\`;
+      dayRow.addText(day.items.length ? \`\${dayLabel} · \${day.items.length}명\` : dayLabel);
+      table.addRow(dayRow);
+      if (day.items.length === 0) {
+        const row = new UITableRow();
+        const cell = row.addText("-");
+        cell.titleColor = dim;
+        table.addRow(row);
+      } else {
+        for (const it of day.items) {
+          const row = new UITableRow();
+          row.addText(it.name, it.total > 0 ? \`\${it.ordinal}/\${it.total}\` : "");
+          table.addRow(row);
+        }
+      }
+    }
+  }
+  await table.present(true);
+}
 Script.complete();
 `;
 }
