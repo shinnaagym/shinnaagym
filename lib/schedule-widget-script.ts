@@ -51,9 +51,9 @@ const bone = new Color("#f3ecdd");
 const line = new Color("#d9cfb8");
 const dim = new Color("#16241f", 0.45);
 const CELL_RADIUS = 4; // 격자가 너무 각져 보이지 않게 색칠된 칸 모서리를 둥글린다.
-// "한드체" 요청 — iOS 내장 손글씨(필기체) 폰트. Font Book에 보이는 이름은
-// "PilGi"지만 UIFont(name:)에 넘겨야 하는 실제 PostScript 이름은 "JCfg"다.
-const handFont = new Font("JCfg", 9);
+// 달력 앱 느낌의 둥근(Rounded design) 시스템 폰트. 손글씨체 대신 이걸로
+// 통일해 참고 이미지(아이폰 기본 캘린더 위젯)와 같은 글자 느낌을 낸다.
+const nameFont = Font.boldRoundedSystemFont(8.5);
 
 // 종류별 글자색 — 실제 스케줄표의 PT 수업/상담/개인 일정/수업 불가 구분과 맞춘다.
 // "오늘" 강조에도 같은 팔레트의 sage를 쓰므로, 코랄은 "수업 불가"·제목
@@ -91,14 +91,14 @@ w.setPadding(10, 10, 8, 10);
 const head = w.addStack();
 head.centerAlignContent();
 const title = head.addText(data ? \`\${data.coachName} · \${data.weekLabel}\` : coachName || "코치 스케줄");
-title.font = Font.boldSystemFont(family === "small" ? 10 : 12);
+title.font = Font.boldRoundedSystemFont(family === "small" ? 10 : 12);
 title.textColor = coral;
 title.lineLimit = 1;
 w.addSpacer(5);
 
 if (errorMsg || !data) {
   const t = w.addText(errorMsg || "불러오지 못했어요");
-  t.font = Font.systemFont(12);
+  t.font = Font.regularRoundedSystemFont(12);
   t.textColor = dim;
   w.addSpacer();
 } else if (isGrid) {
@@ -135,7 +135,7 @@ if (errorMsg || !data) {
       cell.cornerRadius = CELL_RADIUS;
     }
     const t = cell.addText(\`\${day.weekday}\${Number(day.date.slice(8, 10))}\`);
-    t.font = Font.boldSystemFont(8);
+    t.font = Font.boldRoundedSystemFont(8);
     t.textColor = isToday ? sage : ink;
     t.lineLimit = 1;
     t.centerAlignText();
@@ -164,7 +164,7 @@ if (errorMsg || !data) {
       const it = day.checklist[i];
       if (it) {
         const t = cell.addText(\`\${it.done ? "☑" : "☐"} \${it.text}\`);
-        t.font = Font.systemFont(7);
+        t.font = Font.regularRoundedSystemFont(7);
         t.textColor = it.done ? dim : ink;
         t.lineLimit = 2;
         t.centerAlignText();
@@ -185,7 +185,7 @@ if (errorMsg || !data) {
     const timeCell = rowStack.addStack();
     timeCell.size = new Size(timeColW, rowCellH);
     const tt = timeCell.addText(\`\${hour}\`);
-    tt.font = Font.systemFont(7.5);
+    tt.font = Font.regularRoundedSystemFont(7.5);
     tt.textColor = dim;
     tt.centerAlignText();
     vLine(rowStack, rowCellH);
@@ -208,13 +208,13 @@ if (errorMsg || !data) {
       const item = day.items.find((it) => it.hour === hour);
       if (item) {
         const name = cell.addText(itemLabel(item));
-        name.font = handFont;
+        name.font = nameFont;
         name.textColor = kindColor(item.kind);
         name.lineLimit = 1;
         name.centerAlignText();
         if (item.total > 0) {
           const prog = cell.addText(\`\${item.ordinal}/\${item.total}\`);
-          prog.font = Font.systemFont(7);
+          prog.font = Font.regularRoundedSystemFont(7);
           prog.textColor = dim;
           prog.centerAlignText();
         }
@@ -233,29 +233,29 @@ if (errorMsg || !data) {
     col.layoutVertically();
     col.size = new Size(0, 0);
     const dayHead = col.addText(\`\${day.weekday} \${Number(day.date.slice(5, 7))}/\${Number(day.date.slice(8, 10))}\`);
-    dayHead.font = Font.boldSystemFont(9);
+    dayHead.font = Font.boldRoundedSystemFont(9);
     dayHead.textColor = ink;
     col.addSpacer(2);
     const shown = day.items.slice(0, perDayMax);
     for (const it of shown) {
       const line1 = col.addText(\`\${timeLabel(it.hour, it.minute)} \${kindIcon(it.kind)}\${it.name}\`);
-      line1.font = Font.systemFont(8);
+      line1.font = Font.boldRoundedSystemFont(8);
       line1.textColor = kindColor(it.kind);
       line1.lineLimit = 1;
       if (it.total > 0) {
         const prog = col.addText(\`\${it.ordinal}/\${it.total}\`);
-        prog.font = Font.systemFont(7);
+        prog.font = Font.regularRoundedSystemFont(7);
         prog.textColor = dim;
       }
       col.addSpacer(2);
     }
     if (day.items.length === 0) {
       const none = col.addText("-");
-      none.font = Font.systemFont(8);
+      none.font = Font.regularRoundedSystemFont(8);
       none.textColor = dim;
     } else if (day.items.length > shown.length) {
       const more = col.addText(\`+\${day.items.length - shown.length}\`);
-      more.font = Font.systemFont(7);
+      more.font = Font.regularRoundedSystemFont(7);
       more.textColor = dim;
     }
     col.addSpacer();
@@ -267,21 +267,21 @@ if (errorMsg || !data) {
   const max = 5;
   if (items.length === 0) {
     const t = w.addText("오늘 수업 없음");
-    t.font = Font.systemFont(12);
+    t.font = Font.regularRoundedSystemFont(12);
     t.textColor = dim;
   } else {
     const shown = items.slice(0, max);
     for (const it of shown) {
       const prefix = \`\${timeLabel(it.hour, it.minute)} \${kindIcon(it.kind)}\${it.name}\`;
       const line = w.addText(it.total > 0 ? \`\${prefix} \${it.ordinal}/\${it.total}\` : prefix);
-      line.font = Font.systemFont(10.5);
+      line.font = Font.boldRoundedSystemFont(10.5);
       line.textColor = kindColor(it.kind);
       line.lineLimit = 1;
       w.addSpacer(2);
     }
     if (items.length > shown.length) {
       const more = w.addText(\`+ \${items.length - shown.length}명 더\`);
-      more.font = Font.systemFont(10);
+      more.font = Font.regularRoundedSystemFont(10);
       more.textColor = dim;
     }
   }
@@ -316,7 +316,7 @@ if (config.runsInWidget) {
         const clRow = new UITableRow();
         const clCell = clRow.addText(day.checklist.map((it) => \`\${it.done ? "☑" : "☐"} \${it.text}\`).join("  ·  "));
         clCell.titleColor = dim;
-        clCell.titleFont = Font.systemFont(13);
+        clCell.titleFont = Font.regularRoundedSystemFont(13);
         table.addRow(clRow);
       }
       if (day.items.length === 0) {
