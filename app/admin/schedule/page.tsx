@@ -19,13 +19,13 @@ import { ScheduleGrid } from "./schedule-grid";
 export default async function AdminSchedulePage({
   searchParams,
 }: {
-  searchParams: Promise<{ week?: string }>;
+  searchParams: Promise<{ week?: string; coach?: string }>;
 }) {
   if (!(await isAdminAuthed())) {
     redirect("/admin");
   }
 
-  const { week } = await searchParams;
+  const { week, coach } = await searchParams;
   const today = koreaTodayKey();
   const weekStart = mondayOfWeek(week && /^\d{4}-\d{2}-\d{2}$/.test(week) ? week : today);
   // 스튜디오가 항상 휴무인 일요일은 스케줄표에서 완전히 제외 — 월~토 6일만 다룬다.
@@ -70,6 +70,9 @@ export default async function AdminSchedulePage({
       .map((h) => [h.holiday_date, h.name]),
   );
 
+  // 홈 화면 위젯을 탭해서 들어올 때(?coach=코치이름) 그 코치로 바로 필터링해 연다.
+  const coachFilterId = coach ? coaches.find((c) => c.name.trim() === coach.trim())?.id : undefined;
+
   return (
     <div className="mx-auto max-w-6xl 2xl:max-w-[1900px] px-6 py-8">
       <p className="text-sm tracking-[0.2em] text-coral uppercase mb-1">Schedule</p>
@@ -90,6 +93,7 @@ export default async function AdminSchedulePage({
         dutyOverrides={dutyOverrides}
         coachWorkingHours={coachWorkingHours}
         coachLeaves={coachLeaves}
+        initialCoachFilter={coachFilterId}
       />
     </div>
   );

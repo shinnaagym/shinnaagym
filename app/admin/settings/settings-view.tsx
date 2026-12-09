@@ -24,6 +24,7 @@ import {
 import { SyncDiagnostics } from "./sync-diagnostics";
 import { SmsTest } from "./sms-test";
 import { SmsTemplatesSection } from "./sms-templates-section";
+import { ScheduleWidgetSection } from "./schedule-widget-section";
 import type { SmsTemplateKey } from "@/lib/sms-templates";
 import { MemoPad } from "../memo-pad";
 import { NoticesView } from "../notices/notices-view";
@@ -901,6 +902,7 @@ export function SettingsView({
   initialNotices,
   initialEvents,
   initialSmsTemplates,
+  origin,
 }: {
   initialCoaches: CoachRow[];
   initialHolidays: HolidayRow[];
@@ -920,6 +922,7 @@ export function SettingsView({
   initialNotices: NoticeRow[];
   initialEvents: NoticeRow[];
   initialSmsTemplates: Record<SmsTemplateKey, string>;
+  origin: string;
 }) {
   const [coaches, setCoaches] = useState(initialCoaches);
   // 퇴사 처리(active=false) 후 한 달 넘게 재직 전환을 하지 않은 코치는 목록에서
@@ -1163,6 +1166,7 @@ export function SettingsView({
 
   const SECTION_LINKS = [
     { href: "#coach-management", label: "코치 관리" },
+    { href: "#schedule-widget", label: "스케줄 위젯" },
     { href: "#duty-calendar", label: "당직 캘린더" },
     { href: "#holidays", label: "공휴일" },
     { href: "#notices", label: "공지·이벤트" },
@@ -1297,6 +1301,8 @@ export function SettingsView({
           </button>
         </div>
       </section>
+
+      <ScheduleWidgetSection origin={origin} coaches={visibleCoaches.filter((c) => c.active)} />
 
       <section id="duty-calendar" className="rounded-2xl bg-white border border-line/60 shadow-sm p-6">
         <h2 className="font-display text-lg mb-1">당직 · 휴가 · 홍보 포스팅 캘린더</h2>

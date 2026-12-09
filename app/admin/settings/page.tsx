@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { headers } from "next/headers";
 import { getDeviceId, isAdminAuthed } from "@/lib/auth";
 import {
   getActiveMemberCountsByCoach,
@@ -61,6 +62,10 @@ export default async function AdminSettingsPage() {
     getSmsTemplates(),
   ]);
 
+  const h = await headers();
+  const host = h.get("x-forwarded-host") ?? h.get("host") ?? "shinnaagym.vercel.app";
+  const proto = h.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https");
+
   return (
     <div className="mx-auto max-w-full px-4 py-6 sm:px-6 sm:py-8 md:max-w-3xl lg:max-w-4xl xl:max-w-5xl 2xl:max-w-6xl">
       <p className="text-sm tracking-[0.2em] text-coral uppercase mb-1">Settings</p>
@@ -85,6 +90,7 @@ export default async function AdminSettingsPage() {
         initialNotices={notices.filter((n) => n.category === "notice")}
         initialEvents={notices.filter((n) => n.category === "event")}
         initialSmsTemplates={smsTemplates}
+        origin={`${proto}://${host}`}
       />
     </div>
   );
