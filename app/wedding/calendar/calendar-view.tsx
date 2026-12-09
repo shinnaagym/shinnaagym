@@ -5,16 +5,15 @@ import { useRouter } from "next/navigation";
 import { useMemo, useRef, useState } from "react";
 import {
   addDays,
-  anniversaries,
   addMonths,
   daysInMonth,
   expandEvents,
   formatLongDate,
   formatTime,
-  nextYearlyOccurrence,
   weekday,
 } from "@/lib/wedding/dates";
 import { habitActiveOn, habitStreak } from "@/lib/wedding/habits";
+import { calendarMarks } from "@/lib/wedding/marks";
 import {
   EVENT_COLORS,
   REPEAT_LABELS,
@@ -208,23 +207,10 @@ export function CalendarView({
   const occurrences = useMemo(() => expandEvents(visible, gridStart, gridEnd), [visible, gridStart, gridEnd]);
 
   // 기념일(디데이)과 결혼식도 달력에 함께 표시한다.
-  const marks = useMemo(() => {
-    const map = new Map<string, string[]>();
-    const add = (k: string, label: string) => map.set(k, [...(map.get(k) ?? []), label]);
-    if (weddingDate) add(weddingDate, "💒 결혼식");
-    if (startDate) for (const a of anniversaries(startDate, gridStart, gridEnd)) add(a.date, `${a.emoji} ${a.title}`);
-    for (const d of ddays) {
-      const k = d.yearly ? nextYearlyOccurrence(d.date, gridStart) : d.date;
-      if (k >= gridStart && k <= gridEnd) add(k, `${d.emoji} ${d.title}`);
-    }
-    // 여행 기간(여행 탭)도 매일 표시
-    for (const t of trips) {
-      for (let k = t.startDate > gridStart ? t.startDate : gridStart; k <= t.endDate && k <= gridEnd; k = addDays(k, 1)) {
-        add(k, `✈️ ${t.title}`);
-      }
-    }
-    return map;
-  }, [ddays, trips, weddingDate, startDate, gridStart, gridEnd]);
+  const marks = useMemo(
+    () => calendarMarks({ weddingDate, startDate, ddays, trips }, gridStart, gridEnd),
+    [ddays, trips, weddingDate, startDate, gridStart, gridEnd],
+  );
 
   const dayItems = occurrences.filter((o) => o.start <= selected && o.end >= selected);
   const dayTodos = todosOn(selected);

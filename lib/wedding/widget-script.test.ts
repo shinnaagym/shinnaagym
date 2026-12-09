@@ -1,123 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { widgetScript } from "./widget-script.ts";
-
-type Item = { id: number; title: string; done: boolean };
-type Data = { date: string; todos: Item[]; habits: Item[] } | { error: string } | Error;
-
-/**
- * Scriptable API를 흉내 내서 스크립트를 실제로 돌려본다.
- * 위젯이면 그려진 글자를, 앱 안이면 체크 목록(UITable)의 줄들을 모은다.
- */
-async function run(opts: {
-  data: Data;
-  param?: string | null;
-  family?: string | null;
-  inWidget?: boolean;
-  query?: Record<string, string>;
-  /** 앱 안 목록이 뜬 뒤, 이 제목의 줄을 누른다 */
-  tap?: string;
-}) {
-  const { param = null, family = "accessoryRectangular", inWidget = true, query = {} } = opts;
-  let server = opts.data;
-  const posts: unknown[] = [];
-  const texts: string[] = [];
-  const symbols: string[] = [];
-  const node = () => ({
-    addText(t: string) {
-      texts.push(t);
-      return {};
-    },
-    addImage() {
-      return {};
-    },
-    addSpacer() {},
-    addStack() {
-      return node();
-    },
-    centerAlignContent() {},
-    setPadding() {},
-  });
-  const made: { url?: string }[] = [];
-  class ListWidget {
-    url = "";
-    constructor() {
-      Object.assign(this, node());
-      made.push(this);
-    }
-  }
-  type Row = { cells: string[]; onSelect?: () => Promise<void> | void; isHeader?: boolean };
-  let tableRows: Row[] = [];
-  let presented = false;
-  class UITableRow {
-    cells: string[] = [];
-    onSelect?: () => void;
-    addText(title: string) {
-      this.cells.push(title);
-      return {};
-    }
-    addImage() {
-      this.cells.push("[img]");
-      return {};
-    }
-  }
-  class UITable {
-    rows: Row[] = [];
-    addRow(r: Row) {
-      this.rows.push(r);
-    }
-    removeAllRows() {
-      this.rows = [];
-    }
-    reload() {
-      tableRows = this.rows;
-    }
-    async present() {
-      presented = true;
-      tableRows = this.rows;
-    }
-  }
-  const env = {
-    args: { widgetParameter: param, queryParameters: query },
-    config: { widgetFamily: family, runsInWidget: inWidget },
-    Request: class {
-      method = "GET";
-      body = "";
-      timeoutInterval = 0;
-      headers = {};
-      async loadJSON() {
-        if (this.method === "POST") {
-          const b = JSON.parse(this.body);
-          posts.push(b);
-          if (!(server instanceof Error) && "todos" in server) {
-            const list = b.kind === "todo" ? server.todos : server.habits;
-            server = { ...server, [b.kind === "todo" ? "todos" : "habits"]: list.map((x) => (x.id === b.id ? { ...x, done: b.done } : x)) };
-          }
-        }
-        if (server instanceof Error) throw server;
-        return structuredClone(server);
-      }
-    },
-    ListWidget,
-    UITable,
-    UITableRow,
-    Safari: { open() {} },
-    Color: Object.assign(class {}, { white: () => ({}), gray: () => ({}) }),
-    Font: { systemFont: () => ({}), boldSystemFont: () => ({}) },
-    Size: class {},
-    SFSymbol: { named: (n: string) => (symbols.push(n), { image: {} }) },
-    Script: { setWidget() {}, complete() {}, name: () => "할일 위젯" },
-  };
-  const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor;
-  await new AsyncFunction(...Object.keys(env), widgetScript("https://x.test", "TOKEN_abc-123"))(...Object.values(env));
-  if (opts.tap) {
-    const row = tableRows.find((r) => r.cells.includes(opts.tap!));
-    assert.ok(row?.onSelect, `줄 '${opts.tap}'을 누를 수 없음`);
-    await row.onSelect();
-  }
-  const list = tableRows.filter((r) => !r.isHeader).map((r) => r.cells.join(" "));
-  return { texts, symbols, url: made[0]?.url, presented, list, posts };
-}
+import { runWidgetScript as run, type MockNode } from "./scriptable-mock.ts";
 
 const data = {
   date: "2026-12-09",
@@ -128,6 +11,8 @@ const data = {
   ],
   habits: [{ id: 9, title: "발음 연습", done: false }],
 };
+
+const app = { inWidget: false, family: null };
 
 test("잠금화면: 할일만, 안 한 것 먼저, 누르면 체크 목록을 여는 주소", async () => {
   const r = await run({ data });
@@ -149,28 +34,98 @@ test("위젯: habit / 빈 목록 / 오류", async () => {
   assert.deepEqual((await run({ data: new Error("offline") })).texts, ["불러오지 못했어요"]);
 });
 
-test("홈 화면 위젯에는 제목이 붙는다", async () => {
+test("홈 화면 할일 위젯에는 제목이 붙는다", async () => {
   const r = await run({ data, family: "systemSmall" });
   assert.equal(r.texts[0], "오늘 할일");
 });
 
 test("앱 안(위젯을 눌러 열림): 체크 목록을 띄운다", async () => {
-  const r = await run({ data, inWidget: false, family: null, query: { mode: "todo" } });
-  assert.equal(r.presented, true);
+  const r = await run({ data, ...app, query: { mode: "todo" } });
+  assert.equal(r.presented, "table");
   assert.deepEqual(r.list, ["[img] 지피티 식단 사진", "[img] 수지니 필라이즈", "[img] 가다실", "앱에서 열기 ›"]);
 });
 
 test("앱 안: 항목을 누르면 서버에 체크를 보내고 목록이 바뀐다", async () => {
-  const r = await run({ data, inWidget: false, family: null, query: { mode: "all" }, tap: "가다실" });
+  const r = await run({ data, ...app, query: { mode: "all" }, tap: "가다실" });
   assert.deepEqual(r.posts, [{ kind: "todo", id: 3, done: true }]);
-  // 마지막 줄 모양: 가다실이 체크됨
   assert.equal(r.symbols.slice(-4).join(","), "square,checkmark.square.fill,checkmark.square.fill,circle");
-  const undo = await run({ data, inWidget: false, family: null, query: { mode: "todo" }, tap: "수지니 필라이즈" });
+  const undo = await run({ data, ...app, query: { mode: "todo" }, tap: "수지니 필라이즈" });
   assert.deepEqual(undo.posts, [{ kind: "todo", id: 2, done: false }]);
 });
 
 test("앱 안: 습관도 체크된다(위젯 Parameter 대신 주소의 mode를 따른다)", async () => {
-  const r = await run({ data, param: null, inWidget: false, family: null, query: { mode: "habit" }, tap: "발음 연습" });
+  const r = await run({ data, ...app, query: { mode: "habit" }, tap: "발음 연습" });
   assert.deepEqual(r.posts, [{ kind: "habit", id: 9, done: true }]);
   assert.equal(r.symbols.at(-1), "checkmark.circle.fill");
+});
+
+// ── 홈 화면 달력 ───────────────────────────────────────────────────────────
+
+const cal = {
+  today: "2026-12-09",
+  month: "2026-12",
+  from: "2026-11-29",
+  days: {
+    "2026-12-11": [{ t: "💕 400일", c: "#ff9f1c", mark: true }],
+    "2026-12-13": [{ t: "박지수 결혼식", c: "#7cc8f2" }],
+    "2026-12-19": [
+      { t: "대구여행", c: "#ffb547" },
+      { t: "a", c: "#7cc8f2" },
+      { t: "b", c: "#7cc8f2" },
+      { t: "c", c: "#7cc8f2" },
+      { t: "d", c: "#7cc8f2" },
+      { t: "e", c: "#7cc8f2" },
+    ],
+  },
+};
+
+/** 고정 크기(size)가 있는 스택들의 폭·높이 합이 위젯 크기를 넘지 않는지 */
+function rows(w: MockNode) {
+  return w.children.filter((c) => c.type === "stack" && c.children.some((g) => g.props.size));
+}
+const sizeOf = (n: MockNode) => n.props.size as { width: number; height: number };
+
+test("달력 큰 위젯: 이번 달 5주, 칸에 일정 표시, 넘치면 +N, 누르면 앱 캘린더", async () => {
+  const r = await run({ data, cal, param: "calendar", family: "systemLarge" });
+  assert.ok(r.requests.some((u) => u.endsWith("&view=cal")));
+  assert.equal(r.url, "https://x.test/wedding/calendar");
+  assert.equal(r.texts[0], "12월");
+  for (const t of ["💕 400일", "박지수 결혼식", "대구여행"]) assert.ok(r.texts.includes(t), t);
+  assert.ok(r.texts.some((t) => /^\+\d$/.test(t)), "+N 표시");
+  // 12월 2026: 11/29(일)부터 5주 = 35칸(+ 요일 줄 7칸)
+  const grid = rows(r.widget);
+  assert.equal(grid.length, 1 + 5);
+  const totalH = grid.slice(1).reduce((s, row) => s + sizeOf(row.children[0]).height, 0);
+  assert.ok(totalH <= 354 - 16, `높이 ${totalH}`);
+  for (const row of grid) assert.ok(row.children.reduce((s, c) => s + sizeOf(c).width, 0) <= 338 - 16);
+});
+
+test("달력 중간 위젯: 이번 주(일~토)", async () => {
+  const r = await run({ data, cal, param: "week", family: "systemMedium" });
+  assert.equal(r.texts[0], "12월 6일 ~ 12일");
+  assert.ok(r.texts.includes("💕 400일"));
+  assert.ok(!r.texts.includes("박지수 결혼식"), "다음 주 일정은 안 보임");
+  const week = rows(r.widget).at(-1)!;
+  assert.equal(week.children.length, 7);
+});
+
+test("달력 작은 위젯: 작은 달력(숫자만)", async () => {
+  const r = await run({ data, cal, param: "month", family: "systemSmall" });
+  assert.equal(r.texts[0], "12월");
+  assert.ok(!r.texts.includes("박지수 결혼식"));
+  assert.ok(r.texts.includes("31"));
+});
+
+test("달력: 불러오기 실패·주소 오류·잠금화면", async () => {
+  assert.deepEqual((await run({ cal: new Error("x"), param: "calendar", family: "systemLarge" })).texts, ["불러오지 못했어요"]);
+  assert.deepEqual((await run({ cal: { error: "x" }, param: "calendar", family: "systemLarge" })).texts, [
+    "위젯 주소를 다시 복사해주세요",
+  ]);
+  assert.deepEqual((await run({ cal, param: "calendar" })).texts, ["달력은 홈 화면 위젯으로 써주세요"]);
+});
+
+test("달력: 앱 안에서 ▶ 실행하면 큰 위젯 미리보기", async () => {
+  const r = await run({ cal, param: "calendar", ...app });
+  assert.equal(r.presented, "widget");
+  assert.equal(r.texts[0], "12월");
 });
