@@ -105,12 +105,12 @@ export async function getCoachWeekScheduleByName(coachName: string): Promise<Coa
         kind: "session",
       });
     } else {
-      // 상담은 메모(전화번호 등 자유 입력)를 그대로 보여주면 길고 알아보기
-      // 힘들어서 "상담 - 이름"처럼 종류를 먼저 밝힌다. 개인 일정·수업
-      // 불가는 메모 자체가 사유라 그대로 둔다.
-      const label = s.memo || FALLBACK_LABEL[s.entry_type];
+      // 상담/개인 일정/수업 불가는 member_name이 없어 메모(자유 입력)를
+      // 그대로 이름 자리에 쓴다. 종류 구분은 위젯 쪽에서 색(및 상담은
+      // 기호)으로 하므로 여기서는 텍스트를 더 붙이지 않는다 — "상담 - "를
+      // 매번 붙이면 좁은 칸에서 정작 이름이 잘려버린다.
       day.items.push({
-        name: s.entry_type === "consultation" ? `상담 - ${label}` : label,
+        name: s.memo || FALLBACK_LABEL[s.entry_type],
         ordinal: 0,
         total: 0,
         hour: s.session_hour,
