@@ -16,7 +16,16 @@ export function widgetScript(origin: string, token: string): string {
 const API = ${api};
 const APP = ${app};
 const query = args.queryParameters || {};
-const mode = String(query.mode || args.widgetParameter || "todo").trim();
+// Parameter는 대소문자·띄어쓰기·따옴표를 무시하고, 한글로 적어도 알아듣는다(아이폰은 첫 글자를 대문자로 바꾸곤 한다).
+const MODES = {
+  todo: "todo", 할일: "todo",
+  habit: "habit", habits: "habit", 습관: "habit",
+  all: "all", 전체: "all", 둘다: "all",
+  calendar: "calendar", cal: "calendar", month: "calendar", week: "calendar",
+  달력: "calendar", 캘린더: "calendar", 한달: "calendar", 이번주: "calendar", 주간: "calendar",
+};
+const rawMode = String(query.mode || args.widgetParameter || "todo").toLowerCase().replace(/[^a-z가-힣]/g, "");
+const mode = MODES[rawMode] || "todo";
 
 async function load() {
   try {
@@ -183,7 +192,7 @@ async function showChecklist() {
 }
 
 // ── 홈 화면 달력 위젯 ──────────────────────────────────────────────────────
-const isCalendar = ["calendar", "cal", "month", "week", "달력"].includes(mode);
+const isCalendar = mode === "calendar";
 
 function addDays(k, n) {
   const d = new Date(k + "T00:00:00Z");
