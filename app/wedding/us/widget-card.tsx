@@ -77,12 +77,16 @@ export function WidgetCard({ origin }: { origin: string }) {
               잠금화면을 길게 눌러 <b>사용자화 → 잠금 화면 → 위젯 추가</b> → <b>Scriptable</b>의 넓은(직사각형) 위젯을 골라요.
             </li>
             <li>
-              추가한 위젯을 한 번 눌러 <b>Script</b>를 <b>할일 위젯</b>으로 골라요. <b>Parameter</b>에 <code>habit</code>을 넣으면
-              습관, <code>all</code>이면 둘 다 보여요.
+              편집 화면에서 추가한 위젯을 한 번 눌러 <b>Script</b>를 <b>할일 위젯</b>으로 골라요. <b>Parameter</b>에{" "}
+              <code>habit</code>을 넣으면 습관, <code>all</code>이면 둘 다 보여요.
+            </li>
+            <li>
+              잠금화면에서 위젯을 누르면 <b>체크 목록</b>이 열려요. 항목을 누르면 바로 체크돼요.
             </li>
           </ol>
           <p className="mt-2 text-[12px] text-[#999]">
-            홈 화면 위젯(작게·중간)으로도 똑같이 쓸 수 있어요. 위젯은 아이폰이 정한 주기(보통 15분~1시간)로 새로고침돼요.
+            홈 화면 위젯(작게·중간)으로도 똑같이 쓸 수 있어요. 체크한 결과가 위젯에 보이기까지는 아이폰이 정한 새로고침
+            주기(보통 몇 분~십여 분)만큼 걸릴 수 있어요.
           </p>
           <div className="mt-3 flex gap-2">
             <button
