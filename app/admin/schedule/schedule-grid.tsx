@@ -3154,6 +3154,8 @@ function EditMergedBlockModal({
   const [memo, setMemo] = useState(first.memo);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [rangeFrom, setRangeFrom] = useState(first.session_hour);
+  const [rangeTo, setRangeTo] = useState(last.session_hour);
 
   async function handleSave() {
     setSubmitting(true);
@@ -3180,12 +3182,14 @@ function EditMergedBlockModal({
     }
   }
 
-  async function handleDelete() {
-    if (!confirm(`${first.session_hour}:00~${last.session_hour + 1}:00 전체를 삭제할까요?`)) return;
+  async function handleDeleteRange(from: number, to: number) {
+    const target = sessions.filter((s) => s.session_hour >= from && s.session_hour <= to);
+    if (target.length === 0) return;
+    if (!confirm(`${from}:00~${to + 1}:00을 삭제할까요?`)) return;
     setSubmitting(true);
     try {
       const results = await Promise.all(
-        sessions.map((s) => fetch(`/api/admin/sessions/${s.id}`, { method: "DELETE" })),
+        target.map((s) => fetch(`/api/admin/sessions/${s.id}`, { method: "DELETE" })),
       );
       if (results.every((r) => r.ok)) onChanged();
       else setError("일부 시간대 삭제에 실패했어요.");
@@ -3257,13 +3261,61 @@ function EditMergedBlockModal({
             {first.status === "done" ? "완료 취소" : "완료 처리"}
           </button>
         )}
-        <button
-          disabled={submitting}
-          onClick={handleDelete}
-          className="w-full text-sm text-red-500 hover:underline"
-        >
-          전체 시간대 삭제
-        </button>
+        {sessions.length > 1 ? (
+          <div className="space-y-2 pt-2 border-t border-line/50">
+            <label className="block text-sm font-medium">삭제할 시간대</label>
+            <div className="flex items-center gap-2">
+              <select
+                value={rangeFrom}
+                onChange={(e) => {
+                  const v = Number(e.target.value);
+                  setRangeFrom(v);
+                  if (v > rangeTo) setRangeTo(v);
+                }}
+                className="rounded-lg border border-line px-2.5 py-2 text-sm outline-none focus:border-coral"
+              >
+                {sessions.map((s) => (
+                  <option key={s.id} value={s.session_hour}>
+                    {s.session_hour}:00
+                  </option>
+                ))}
+              </select>
+              <span className="text-ink/40 text-sm">~</span>
+              <select
+                value={rangeTo}
+                onChange={(e) => {
+                  const v = Number(e.target.value);
+                  setRangeTo(v);
+                  if (v < rangeFrom) setRangeFrom(v);
+                }}
+                className="rounded-lg border border-line px-2.5 py-2 text-sm outline-none focus:border-coral"
+              >
+                {sessions.map((s) => (
+                  <option key={s.id} value={s.session_hour}>
+                    {s.session_hour + 1}:00
+                  </option>
+                ))}
+              </select>
+            </div>
+            <button
+              disabled={submitting}
+              onClick={() => handleDeleteRange(rangeFrom, rangeTo)}
+              className="w-full text-sm text-red-500 hover:underline"
+            >
+              {rangeFrom === first.session_hour && rangeTo === last.session_hour
+                ? "전체 시간대 삭제"
+                : "선택한 시간대만 삭제"}
+            </button>
+          </div>
+        ) : (
+          <button
+            disabled={submitting}
+            onClick={() => handleDeleteRange(first.session_hour, last.session_hour)}
+            className="w-full text-sm text-red-500 hover:underline"
+          >
+            삭제
+          </button>
+        )}
       </div>
     </ModalShell>
   );
