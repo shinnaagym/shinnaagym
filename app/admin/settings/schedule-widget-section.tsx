@@ -21,9 +21,13 @@ export function ScheduleWidgetSection({ origin, coaches }: { origin: string; coa
       const res = await fetch("/api/admin/schedule-widget-token", { method: renew ? "POST" : "GET" });
       const contentType = res.headers.get("content-type") ?? "";
       if (!contentType.includes("application/json")) {
-        // 서버가 JSON이 아닌 응답(보안 점검 페이지 등)을 보낸 경우 — 잠시 후
-        // 다시 시도하면 대부분 풀린다.
-        throw new Error("서버 응답을 받지 못했어요. 잠시 후 다시 시도해주세요.");
+        // 서버가 JSON이 아닌 응답을 보낸 경우 — 원인을 좁히기 위해 상태 코드와
+        // 응답 앞부분을 그대로 보여준다(다음에 같은 문제가 또 생기면 이 문구를
+        // 보고 바로 원인을 알 수 있도록).
+        const bodyText = await res.text().catch(() => "");
+        throw new Error(
+          `서버 응답이 이상해요 (status ${res.status}, content-type "${contentType || "없음"}"): ${bodyText.slice(0, 120)}`,
+        );
       }
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "불러오지 못했어요.");
