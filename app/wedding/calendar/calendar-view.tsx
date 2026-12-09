@@ -411,15 +411,14 @@ export function CalendarView({
         ))}
       </div>
 
-      {mode !== "calendar" ? (
+      {/* 습관 화면만 주간 띠, 캘린더·할일 화면은 달력(할일 화면은 할일만 표시) */}
+      {mode === "habit" ? (
         <WeekStrip
           selected={selected}
           today={today}
           onSelect={setSelected}
           onShift={shiftWeek}
-          hasDot={(k) =>
-            mode === "todo" ? todosOn(k).some((t) => !isTodoDone(t)) : habitsOn(k).some((h) => !isHabitDone(h, k))
-          }
+          hasDot={(k) => habitsOn(k).some((h) => !isHabitDone(h, k))}
         />
       ) : (
       <div
@@ -451,12 +450,15 @@ export function CalendarView({
           {Array.from({ length: cellCount }, (_, i) => {
             const key = addDays(gridStart, i);
             const inMonth = key.startsWith(month);
-            const items = occurrences.filter((o) => o.start <= key && o.end >= key);
-            const cellTodos = todosOn(key);
+            // 캘린더 화면: 일정·기념일·습관 현황만(할일은 칸에 안 보임).
+            // 할일 화면: 할일만.
+            const todoMode = mode === "todo";
+            const items = todoMode ? [] : occurrences.filter((o) => o.start <= key && o.end >= key);
+            const cellTodos = todoMode ? todosOn(key) : [];
             // 습관은 오늘까지만 달성 현황(◎ 2/3)을 보여준다(앞으로의 날은 비워둔다).
-            const cellHabits = key <= today ? habitsOn(key) : [];
+            const cellHabits = !todoMode && key <= today ? habitsOn(key) : [];
             const habitDoneCount = cellHabits.filter((h) => isHabitDone(h, key)).length;
-            const mark = marks.get(key);
+            const mark = todoMode ? undefined : marks.get(key);
             // 칸에 들어가는 줄 수(약 4줄)를 일정 → 할일 → 습관 순서로 나눠 쓴다.
             const rows = 4 - (mark ? 1 : 0) - (cellHabits.length ? 1 : 0);
             const shownEvents = items.slice(0, rows);
@@ -502,10 +504,10 @@ export function CalendarView({
                   return (
                     <span
                       key={`t${t.id}`}
-                      className={`mt-0.5 flex items-center gap-0.5 truncate text-[10px] leading-4 ${done ? "line-through opacity-50" : ""}`}
+                      className={`mt-0.5 flex items-center gap-0.5 truncate text-[11px] leading-4 ${done ? "line-through opacity-50" : ""}`}
                       style={{ color: todoColor(t, members) }}
                     >
-                      <CheckSquare done={done} color={todoColor(t, members)} size={9} />
+                      <CheckSquare done={done} color={todoColor(t, members)} size={10} />
                       <span className="truncate">{t.title}</span>
                     </span>
                   );
