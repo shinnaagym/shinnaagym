@@ -85,7 +85,7 @@ export function WidgetCard({ origin }: { origin: string }) {
             </li>
           </ol>
           <p className="mt-2 text-[12px] text-[#999]">
-            홈 화면 위젯(작게·중간)으로도 똑같이 쓸 수 있어요. 체크한 결과가 위젯에 보이기까지는 아이폰이 정한 새로고침
+            홈 화면에 할일 위젯을 두려면 Parameter에 <code>todo</code>를 적어요(비워두면 달력이 나와요). 체크한 결과가 위젯에 보이기까지는 아이폰이 정한 새로고침
             주기(보통 몇 분~십여 분)만큼 걸릴 수 있어요.
           </p>
           <div className="mt-4 rounded-2xl bg-white p-4">
@@ -97,7 +97,7 @@ export function WidgetCard({ origin }: { origin: string }) {
                 <b>큰 위젯 = 한 달</b>, <b>중간 위젯 = 이번 주</b>, 작은 위젯 = 작은 달력이에요.
               </li>
               <li>
-                추가한 위젯을 길게 눌러 <b>위젯 편집</b> → Script는 <b>할일 위젯</b>, Parameter에 <code>calendar</code>를 적어요.
+                추가한 위젯을 길게 눌러 <b>위젯 편집</b> → Script만 <b>할일 위젯</b>으로 고르면 돼요. Parameter는 비워둬요.
               </li>
             </ol>
             <p className="mt-1.5 text-[12px] text-[#999]">

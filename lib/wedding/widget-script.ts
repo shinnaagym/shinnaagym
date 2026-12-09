@@ -7,7 +7,7 @@
  * 눌러서 체크하는 목록(UITable)이 열린다.
  */
 /** 스크립트가 바뀔 때마다 올린다 — 체크 목록·▶ 메뉴에 표시돼서 새 스크립트를 붙였는지 확인할 수 있다. */
-export const WIDGET_SCRIPT_VERSION = "v6";
+export const WIDGET_SCRIPT_VERSION = "v7";
 
 export function widgetScript(origin: string, token: string): string {
   const api = JSON.stringify(`${origin}/api/wedding/widget?t=${token}`);
@@ -29,8 +29,10 @@ const MODES = {
   calendar: "calendar", cal: "calendar", month: "calendar", week: "calendar",
   달력: "calendar", 캘린더: "calendar", 한달: "calendar", 이번주: "calendar", 주간: "calendar",
 };
-const rawMode = String(query.mode || args.widgetParameter || "todo").toLowerCase().replace(/[^a-z가-힣]/g, "");
-let mode = MODES[rawMode] || "todo";
+const rawMode = String(query.mode || args.widgetParameter || "").toLowerCase().replace(/[^a-z가-힣]/g, "");
+// Parameter를 비워두면 홈 화면 위젯은 달력, 잠금화면 위젯은 할일이 기본이다.
+const homeWidget = config.runsInWidget && String(config.widgetFamily || "").startsWith("system");
+let mode = MODES[rawMode] || (homeWidget ? "calendar" : "todo");
 
 async function load() {
   try {
