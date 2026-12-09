@@ -129,3 +129,12 @@ test("달력: 앱 안에서 ▶ 실행하면 큰 위젯 미리보기", async () 
   assert.equal(r.presented, "widget");
   assert.equal(r.texts[0], "12월");
 });
+
+test("Parameter: 대문자·따옴표·띄어쓰기·한글도 달력으로 알아듣는다", async () => {
+  for (const param of ["Calendar", " calendar ", '"calendar"', "CALENDAR", "달력", "캘린더", "Month"]) {
+    const r = await run({ data, cal, param, family: "systemLarge" });
+    assert.equal(r.texts[0], "12월", param);
+  }
+  assert.equal((await run({ data, param: "Habit", family: "systemLarge" })).texts[0], "오늘 습관");
+  assert.equal((await run({ data, param: "", family: "systemLarge" })).texts[0], "오늘 할일");
+});
