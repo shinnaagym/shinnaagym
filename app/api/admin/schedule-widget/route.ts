@@ -9,23 +9,31 @@ export const dynamic = "force-dynamic";
  * 코치 것을 보여줄지 고른다(위젯 Parameter에서 들어온다).
  */
 export async function GET(req: NextRequest) {
-  const token = req.nextUrl.searchParams.get("t") ?? "";
-  if (!(await isValidAdminWidgetToken(token))) {
+  try {
+    const token = req.nextUrl.searchParams.get("t") ?? "";
+    if (!(await isValidAdminWidgetToken(token))) {
+      return NextResponse.json(
+        { error: "위젯 주소가 바뀌었어요. 설정 화면에서 다시 복사해주세요." },
+        { status: 401 },
+      );
+    }
+    const coachName = (req.nextUrl.searchParams.get("coach") ?? "").trim();
+    if (!coachName) {
+      return NextResponse.json(
+        { error: "위젯 Parameter에 코치 이름을 입력해주세요." },
+        { status: 400 },
+      );
+    }
+    const data = await getCoachWeekScheduleByName(coachName);
+    if (!data) {
+      return NextResponse.json({ error: `"${coachName}" 코치를 찾을 수 없어요.` }, { status: 404 });
+    }
+    return NextResponse.json(data, { headers: { "Cache-Control": "no-store" } });
+  } catch (err) {
+    console.error("schedule-widget GET failed", err);
     return NextResponse.json(
-      { error: "위젯 주소가 바뀌었어요. 설정 화면에서 다시 복사해주세요." },
-      { status: 401 },
+      { error: `조회 실패: ${err instanceof Error ? err.message : String(err)}` },
+      { status: 500 },
     );
   }
-  const coachName = (req.nextUrl.searchParams.get("coach") ?? "").trim();
-  if (!coachName) {
-    return NextResponse.json(
-      { error: "위젯 Parameter에 코치 이름을 입력해주세요." },
-      { status: 400 },
-    );
-  }
-  const data = await getCoachWeekScheduleByName(coachName);
-  if (!data) {
-    return NextResponse.json({ error: `"${coachName}" 코치를 찾을 수 없어요.` }, { status: 404 });
-  }
-  return NextResponse.json(data, { headers: { "Cache-Control": "no-store" } });
 }
