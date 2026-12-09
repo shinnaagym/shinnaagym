@@ -19,6 +19,12 @@ export function ScheduleWidgetSection({ origin, coaches }: { origin: string; coa
     setMsg("");
     try {
       const res = await fetch("/api/admin/schedule-widget-token", { method: renew ? "POST" : "GET" });
+      const contentType = res.headers.get("content-type") ?? "";
+      if (!contentType.includes("application/json")) {
+        // 서버가 JSON이 아닌 응답(보안 점검 페이지 등)을 보낸 경우 — 잠시 후
+        // 다시 시도하면 대부분 풀린다.
+        throw new Error("서버 응답을 받지 못했어요. 잠시 후 다시 시도해주세요.");
+      }
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "불러오지 못했어요.");
       setToken(data.token);
@@ -82,6 +88,12 @@ export function ScheduleWidgetSection({ origin, coaches }: { origin: string; coa
           <p className="mt-2 text-xs text-ink/40">
             위젯은 아이폰이 정한 주기(보통 15분~1시간)로 새로고침돼요. 코치별로 위젯을 여러 개 추가해 각자 Parameter만
             다르게 넣으면 돼요.
+          </p>
+          <p className="mt-2 text-xs text-ink/40">
+            애플이 정한 홈 화면 위젯의 최대 크기가 <b>큰(4×4)</b>이라 그보다 더 키울 수는 없어요. 화면 전체를 꽉 채워
+            보고 싶으면, Scriptable 앱에서 <b>스케줄 위젯</b> 스크립트를 직접 열어 실행하거나, 공유 버튼으로{" "}
+            <b>홈 화면에 추가</b>해 아이콘으로 만들어두고 탭하면 돼요 — 위젯이 아니라 화면 전체 목록으로 열려요(자동
+            새로고침은 안 되고, 열 때마다 최신 내용을 다시 불러와요).
           </p>
           <div className="mt-3 flex gap-2">
             <button
