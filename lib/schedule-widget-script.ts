@@ -43,20 +43,30 @@ function timeLabel(hour, minute) {
   return minute ? \`\${hour}:\${String(minute).padStart(2, "0")}\` : \`\${hour}시\`;
 }
 
+// 앱 브랜드 색(globals.css)과 맞춤.
+const ink = new Color("#16241f");
+const coral = new Color("#e2734f");
+const bone = new Color("#f3ecdd");
+const line = new Color("#d9cfb8");
+const dim = new Color("#16241f", 0.45);
+
+// toISOString()은 UTC 기준이라 자정 전후 7~9시간은 날짜가 하루 밀리므로,
+// 기기(한국) 로컬 날짜 구성요소로 직접 조합한다.
+const now = new Date();
+const pad = (n) => String(n).padStart(2, "0");
+const todayKey = \`\${now.getFullYear()}-\${pad(now.getMonth() + 1)}-\${pad(now.getDate())}\`;
+
 const w = new ListWidget();
 w.url = coachName ? \`\${APP_BASE}?coach=\${encodeURIComponent(coachName)}\` : APP_BASE;
 w.refreshAfterDate = new Date(Date.now() + 15 * 60 * 1000);
 w.backgroundColor = Color.white();
 w.setPadding(10, 10, 8, 10);
 
-const ink = new Color("#222222");
-const dim = new Color("#9a9ea6");
-
 const head = w.addStack();
 head.centerAlignContent();
 const title = head.addText(data ? \`\${data.coachName} · \${data.weekLabel}\` : coachName || "코치 스케줄");
 title.font = Font.boldSystemFont(family === "small" ? 10 : 12);
-title.textColor = new Color("#ff6b57");
+title.textColor = coral;
 title.lineLimit = 1;
 w.addSpacer(5);
 
@@ -67,35 +77,60 @@ if (errorMsg || !data) {
   w.addSpacer();
 } else if (isGrid) {
   // 큰 위젯: 실제 스케줄표처럼 맨 왼쪽에 시간(9~21시) 축, 오른쪽에 월~토 6일
-  // 칸을 나란히 둔 진짜 그리드. 시간은 왼쪽 칸에만 한 번 적고, 각 칸에는
-  // 이름·회차만 적어 13타임 전부가 다 보이게 한다.
+  // 칸을 나란히 둔 달력 그리드. 칸 사이에 실선을 긋고, 오늘 요일 칸은
+  // 코랄색으로, 한 줄씩은 옅은 줄무늬로 구분해 표가 한눈에 들어오게 한다.
   const timeColW = 20;
   const dayColW = 50;
+  const headerCellH = 13;
+  const rowCellH = 19;
+  const gridWidth = timeColW + dayColW * 6 + 6;
+
+  function vLine(parent, h) {
+    const d = parent.addStack();
+    d.size = new Size(1, h);
+    d.backgroundColor = line;
+  }
+  function hLine() {
+    const d = w.addStack();
+    d.size = new Size(gridWidth, 1);
+    d.backgroundColor = line;
+  }
 
   const headerRow = w.addStack();
   headerRow.addSpacer(timeColW);
+  vLine(headerRow, headerCellH);
   for (const day of data.days) {
+    const isToday = day.date === todayKey;
     const cell = headerRow.addStack();
-    cell.size = new Size(dayColW, 0);
+    cell.size = new Size(dayColW, headerCellH);
+    if (isToday) cell.backgroundColor = new Color("#e2734f", 0.14);
     const t = cell.addText(\`\${day.weekday}\${Number(day.date.slice(8, 10))}\`);
     t.font = Font.boldSystemFont(8);
-    t.textColor = ink;
+    t.textColor = isToday ? coral : ink;
     t.lineLimit = 1;
     t.centerAlignText();
+    vLine(headerRow, headerCellH);
   }
-  w.addSpacer(3);
+  w.addSpacer(2);
+  hLine();
+  w.addSpacer(2);
 
   for (let hour = BUSINESS_START_HOUR; hour < BUSINESS_END_HOUR; hour++) {
     const rowStack = w.addStack();
+    const even = (hour - BUSINESS_START_HOUR) % 2 === 0;
+    rowStack.backgroundColor = even ? Color.clear() : bone;
     const timeCell = rowStack.addStack();
-    timeCell.size = new Size(timeColW, 0);
+    timeCell.size = new Size(timeColW, rowCellH);
     const tt = timeCell.addText(\`\${hour}\`);
     tt.font = Font.systemFont(7.5);
     tt.textColor = dim;
+    vLine(rowStack, rowCellH);
     for (const day of data.days) {
+      const isToday = day.date === todayKey;
       const cell = rowStack.addStack();
       cell.layoutVertically();
-      cell.size = new Size(dayColW, 0);
+      cell.size = new Size(dayColW, rowCellH);
+      if (isToday) cell.backgroundColor = new Color("#e2734f", 0.08);
       const item = day.items.find((it) => it.hour === hour);
       if (item) {
         const name = cell.addText(item.name);
@@ -108,9 +143,10 @@ if (errorMsg || !data) {
           prog.textColor = dim;
         }
       }
+      vLine(rowStack, rowCellH);
     }
-    w.addSpacer(2);
   }
+  hLine();
 } else if (isWide) {
   // 중간 위젯: 그리드로는 공간이 부족해, 요일별로 몇 명씩만 세로 목록으로.
   const row = w.addStack();
@@ -150,11 +186,6 @@ if (errorMsg || !data) {
   }
 } else {
   // 작은 위젯: 공간이 부족해 오늘 치만 세로 목록으로 보여준다.
-  // toISOString()은 UTC 기준이라 자정 전후 7~9시간은 날짜가 하루 밀리므로,
-  // 기기(한국) 로컬 날짜 구성요소로 직접 조합한다.
-  const now = new Date();
-  const pad = (n) => String(n).padStart(2, "0");
-  const todayKey = \`\${now.getFullYear()}-\${pad(now.getMonth() + 1)}-\${pad(now.getDate())}\`;
   const today = data.days.find((d) => d.date === todayKey);
   const items = today ? today.items : [];
   const max = 5;
@@ -197,7 +228,7 @@ if (config.runsInWidget) {
     const headRow = new UITableRow();
     headRow.isHeader = true;
     const headCell = headRow.addText(\`\${data.coachName} · \${data.weekLabel}\`);
-    headCell.titleColor = new Color("#ff6b57");
+    headCell.titleColor = coral;
     table.addRow(headRow);
     for (const day of data.days) {
       const dayRow = new UITableRow();
