@@ -134,6 +134,7 @@ if (errorMsg || !data) {
     vLine(rowStack, rowCellH);
     for (const day of data.days) {
       const cell = rowStack.addStack();
+      cell.centerAlignContent();
       cell.size = new Size(dayColW, rowCellH);
       const it = day.checklist[i];
       if (it) {
@@ -141,6 +142,7 @@ if (errorMsg || !data) {
         t.font = Font.systemFont(7);
         t.textColor = it.done ? dim : ink;
         t.lineLimit = 2;
+        t.centerAlignText();
       }
       vLine(rowStack, rowCellH);
     }
@@ -159,23 +161,28 @@ if (errorMsg || !data) {
     const tt = timeCell.addText(\`\${hour}\`);
     tt.font = Font.systemFont(7.5);
     tt.textColor = dim;
+    tt.centerAlignText();
     vLine(rowStack, rowCellH);
     for (const day of data.days) {
       const isToday = day.date === todayKey;
       const cell = rowStack.addStack();
       cell.layoutVertically();
+      cell.centerAlignContent();
       cell.size = new Size(dayColW, rowCellH);
       if (isToday) cell.backgroundColor = new Color("#e2734f", 0.08);
       const item = day.items.find((it) => it.hour === hour);
       if (item) {
-        const name = cell.addText(item.name);
+        const label = item.minute ? \`(\${item.minute})\${item.name}\` : item.name;
+        const name = cell.addText(label);
         name.font = Font.systemFont(8);
         name.textColor = kindColor(item.kind);
         name.lineLimit = 1;
+        name.centerAlignText();
         if (item.total > 0) {
           const prog = cell.addText(\`\${item.ordinal}/\${item.total}\`);
           prog.font = Font.systemFont(7);
           prog.textColor = dim;
+          prog.centerAlignText();
         }
       }
       vLine(rowStack, rowCellH);
