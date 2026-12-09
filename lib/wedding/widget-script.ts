@@ -10,8 +10,9 @@ export function widgetScript(origin: string, token: string): string {
   const api = JSON.stringify(`${origin}/api/wedding/widget?t=${token}`);
   const app = JSON.stringify(`${origin}/wedding/calendar`);
   return `// 종수진♥️ 오늘 할일·습관 위젯 (Scriptable)
-// 위젯 편집 > Parameter: todo(할일, 기본) / habit(습관) / all(둘 다)
-// 위젯을 누르면 체크 목록이 열려서, 항목을 눌러 바로 체크할 수 있어요.
+// 위젯 편집 > Parameter: todo(할일, 기본) / habit(습관) / all(둘 다) / calendar(달력)
+// 할일 위젯을 누르면 체크 목록이 열려서, 항목을 눌러 바로 체크할 수 있어요.
+// 달력(calendar)은 홈 화면 위젯 크기에 따라 큰 위젯=한 달, 중간=한 주, 작은=작은 달력으로 그려요.
 const API = ${api};
 const APP = ${app};
 const query = args.queryParameters || {};
@@ -181,7 +182,221 @@ async function showChecklist() {
   await table.present(false);
 }
 
-if (config.runsInWidget) await buildWidget();
+// ── 홈 화면 달력 위젯 ──────────────────────────────────────────────────────
+const isCalendar = ["calendar", "cal", "month", "week", "달력"].includes(mode);
+
+function addDays(k, n) {
+  const d = new Date(k + "T00:00:00Z");
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+function dow(k) {
+  return new Date(k + "T00:00:00Z").getUTCDay();
+}
+
+// 위젯 크기(pt)는 기기 화면 폭으로 정해진다(애플 기준 크기).
+function widgetSize(family) {
+  const sw = Device.screenSize().width;
+  const t = sw >= 428 ? [170, 364, 382] : sw >= 390 ? [158, 338, 354] : sw >= 375 ? [155, 329, 345] : [141, 292, 311];
+  if (family === "systemSmall") return new Size(t[0], t[0]);
+  if (family === "systemMedium") return new Size(t[1], t[0]);
+  return new Size(t[1], t[2]);
+}
+
+const BG = Color.dynamic(Color.white(), new Color("#1c1c1e"));
+const INK = Color.dynamic(new Color("#222222"), Color.white());
+const DIM = new Color("#9a9ea6");
+const ORANGE = new Color("#ff9f1c");
+const dayColor = (k) => (dow(k) === 0 ? new Color("#e2553f") : dow(k) === 6 ? new Color("#3a8ee6") : INK);
+const WEEK = ["일", "월", "화", "수", "목", "금", "토"];
+
+function dayNumber(parent, k, cal, fontSize, circle) {
+  const line = parent.addStack();
+  line.addSpacer();
+  const n = line.addStack();
+  n.size = new Size(circle, circle);
+  n.centerAlignContent();
+  n.addSpacer();
+  const t = n.addText(String(Number(k.slice(8))));
+  n.addSpacer();
+  if (k === cal.today) {
+    n.backgroundColor = ORANGE;
+    n.cornerRadius = circle / 2;
+    t.font = Font.boldSystemFont(fontSize);
+    t.textColor = Color.white();
+  } else {
+    t.font = Font.systemFont(fontSize);
+    t.textColor = dayColor(k);
+    if (!k.startsWith(cal.month)) t.textOpacity = 0.35;
+  }
+  line.addSpacer();
+}
+
+function bars(cell, items, width, maxBars, fontSize, barH) {
+  const shown = items.length > maxBars ? items.slice(0, Math.max(0, maxBars - 1)) : items;
+  for (const it of shown) {
+    const bar = cell.addStack();
+    bar.size = new Size(width, barH);
+    bar.setPadding(0, 2, 0, 1);
+    bar.centerAlignContent();
+    const t = bar.addText(it.t);
+    t.font = Font.systemFont(fontSize);
+    t.lineLimit = 1;
+    if (it.mark) {
+      t.textColor = new Color(it.c);
+    } else {
+      bar.backgroundColor = new Color(it.c);
+      bar.cornerRadius = 2;
+      t.textColor = Color.white();
+    }
+    bar.addSpacer();
+    cell.addSpacer(1);
+  }
+  if (items.length > shown.length) {
+    const more = cell.addText("+" + (items.length - shown.length));
+    more.font = Font.systemFont(fontSize - 1);
+    more.textColor = DIM;
+  }
+}
+
+function weekdayRow(w, cw, fontSize) {
+  const row = w.addStack();
+  for (let i = 0; i < 7; i++) {
+    const c = row.addStack();
+    c.size = new Size(cw, fontSize + 4);
+    c.addSpacer();
+    const t = c.addText(WEEK[i]);
+    t.font = Font.mediumSystemFont(fontSize);
+    t.textColor = i === 0 ? new Color("#e2553f") : i === 6 ? new Color("#3a8ee6") : DIM;
+    c.addSpacer();
+  }
+}
+
+function title(w, text, fontSize) {
+  const t = w.addText(text);
+  t.font = Font.boldSystemFont(fontSize);
+  t.textColor = INK;
+}
+
+/** 큰 위젯: 한 달 */
+function drawMonth(w, cal, size) {
+  const pad = 8;
+  w.setPadding(pad + 2, pad, pad, pad);
+  const cw = Math.floor((size.width - pad * 2) / 7);
+  const first = cal.month + "-01";
+  const last = new Date(Date.UTC(Number(cal.month.slice(0, 4)), Number(cal.month.slice(5)), 0)).getUTCDate();
+  const rows = Math.ceil((dow(first) + last) / 7);
+  title(w, Number(cal.month.slice(5)) + "월", 15);
+  w.addSpacer(4);
+  weekdayRow(w, cw, 9);
+  const rowH = Math.floor((size.height - pad * 2 - 2 - 22 - 13) / rows);
+  const maxBars = Math.max(0, Math.floor((rowH - 17) / 11));
+  for (let r = 0; r < rows; r++) {
+    const row = w.addStack();
+    for (let c = 0; c < 7; c++) {
+      const k = addDays(cal.from, r * 7 + c);
+      const cell = row.addStack();
+      cell.layoutVertically();
+      cell.size = new Size(cw, rowH);
+      cell.setPadding(1, 1, 0, 1);
+      dayNumber(cell, k, cal, 10, 15);
+      cell.addSpacer(1);
+      bars(cell, cal.days[k] || [], cw - 2, maxBars, 8, 10);
+      cell.addSpacer();
+    }
+  }
+}
+
+/** 중간 위젯: 이번 주 */
+function drawWeek(w, cal, size) {
+  const pad = 10;
+  w.setPadding(pad, pad - 2, pad, pad - 2);
+  const cw = Math.floor((size.width - (pad - 2) * 2) / 7);
+  const start = addDays(cal.today, -dow(cal.today));
+  const end = addDays(start, 6);
+  title(w, Number(start.slice(5, 7)) + "월 " + Number(start.slice(8)) + "일 ~ " + (start.slice(5, 7) === end.slice(5, 7) ? "" : Number(end.slice(5, 7)) + "월 ") + Number(end.slice(8)) + "일", 13);
+  w.addSpacer(4);
+  weekdayRow(w, cw, 9);
+  const colH = size.height - pad * 2 - 18 - 13 - 4;
+  const maxBars = Math.max(0, Math.floor((colH - 22) / 13));
+  const row = w.addStack();
+  for (let i = 0; i < 7; i++) {
+    const k = addDays(start, i);
+    const cell = row.addStack();
+    cell.layoutVertically();
+    cell.size = new Size(cw, colH);
+    cell.setPadding(1, 1, 0, 1);
+    dayNumber(cell, k, cal, 13, 20);
+    cell.addSpacer(2);
+    bars(cell, cal.days[k] || [], cw - 2, maxBars, 9, 12);
+    cell.addSpacer();
+  }
+}
+
+/** 작은 위젯: 작은 달력(일정이 있는 날은 점) */
+function drawMini(w, cal, size) {
+  const pad = 10;
+  w.setPadding(pad, pad - 2, pad - 2, pad - 2);
+  const cw = Math.floor((size.width - (pad - 2) * 2) / 7);
+  const first = cal.month + "-01";
+  const last = new Date(Date.UTC(Number(cal.month.slice(0, 4)), Number(cal.month.slice(5)), 0)).getUTCDate();
+  const rows = Math.ceil((dow(first) + last) / 7);
+  const head = w.addText(Number(cal.month.slice(5)) + "월");
+  head.font = Font.boldSystemFont(12);
+  head.textColor = ORANGE;
+  w.addSpacer(2);
+  weekdayRow(w, cw, 7);
+  const rowH = Math.floor((size.height - pad * 2 - 16 - 11) / rows);
+  for (let r = 0; r < rows; r++) {
+    const row = w.addStack();
+    for (let c = 0; c < 7; c++) {
+      const k = addDays(cal.from, r * 7 + c);
+      const cell = row.addStack();
+      cell.layoutVertically();
+      cell.size = new Size(cw, rowH);
+      dayNumber(cell, k, cal, 8, 13);
+      const dotLine = cell.addStack();
+      dotLine.addSpacer();
+      const dot = dotLine.addStack();
+      dot.size = new Size(3, 3);
+      dot.cornerRadius = 1.5;
+      if ((cal.days[k] || []).length && k.startsWith(cal.month)) dot.backgroundColor = ORANGE;
+      dotLine.addSpacer();
+    }
+  }
+}
+
+async function buildCalendarWidget() {
+  let cal = null;
+  try {
+    const req = new Request(API + "&view=cal");
+    req.timeoutInterval = 10;
+    cal = await req.loadJSON();
+  } catch (e) {}
+  const family = config.widgetFamily || "systemLarge";
+  const w = new ListWidget();
+  w.url = APP;
+  w.backgroundColor = BG;
+  w.refreshAfterDate = new Date(Date.now() + 30 * 60 * 1000);
+  if (!cal || !cal.days) {
+    const t = w.addText(cal && cal.error ? "위젯 주소를 다시 복사해주세요" : "불러오지 못했어요");
+    t.font = Font.systemFont(12);
+    t.textColor = DIM;
+  } else if (family.startsWith("accessory")) {
+    const t = w.addText("달력은 홈 화면 위젯으로 써주세요");
+    t.font = Font.systemFont(12);
+  } else {
+    const size = widgetSize(family);
+    if (family === "systemSmall") drawMini(w, cal, size);
+    else if (family === "systemMedium") drawWeek(w, cal, size);
+    else drawMonth(w, cal, size);
+  }
+  return w;
+}
+
+if (config.runsInWidget && isCalendar) Script.setWidget(await buildCalendarWidget());
+else if (isCalendar) await (await buildCalendarWidget()).presentLarge();
+else if (config.runsInWidget) await buildWidget();
 else await showChecklist();
 Script.complete();
 `;

@@ -88,6 +88,23 @@ export function WidgetCard({ origin }: { origin: string }) {
             홈 화면 위젯(작게·중간)으로도 똑같이 쓸 수 있어요. 체크한 결과가 위젯에 보이기까지는 아이폰이 정한 새로고침
             주기(보통 몇 분~십여 분)만큼 걸릴 수 있어요.
           </p>
+          <div className="mt-4 rounded-2xl bg-white p-4">
+            <h3 className="mb-1.5 text-[14px] font-bold">📅 홈 화면 달력 위젯</h3>
+            <ol className="list-decimal space-y-1.5 pl-5 text-[13px] text-[#444]">
+              <li>
+                홈 화면 빈 곳을 길게 눌러 <b>편집 → 위젯 추가 → Scriptable</b>에서 크기를 골라요.
+                <br />
+                <b>큰 위젯 = 한 달</b>, <b>중간 위젯 = 이번 주</b>, 작은 위젯 = 작은 달력이에요.
+              </li>
+              <li>
+                추가한 위젯을 길게 눌러 <b>위젯 편집</b> → Script는 <b>할일 위젯</b>, Parameter에 <code>calendar</code>를 적어요.
+              </li>
+            </ol>
+            <p className="mt-1.5 text-[12px] text-[#999]">
+              앱 캘린더(전체 보기)처럼 일정·기념일·여행이 보이고, 누르면 앱 캘린더가 열려요. 같은 스크립트를 쓰니 따로 복사할
+              필요 없어요.
+            </p>
+          </div>
           <div className="mt-3 flex gap-2">
             <button
               type="button"
