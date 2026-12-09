@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { widgetScript } from "@/lib/wedding/widget-script";
+import { WIDGET_SCRIPT_VERSION, widgetScript } from "@/lib/wedding/widget-script";
 import { api } from "../ui";
 
 export function WidgetCard({ origin }: { origin: string }) {
@@ -112,7 +112,7 @@ export function WidgetCard({ origin }: { origin: string }) {
               onClick={copy}
               className="flex-1 rounded-xl bg-[#ffb547] py-3 text-[15px] font-semibold text-white disabled:opacity-50"
             >
-              스크립트 복사
+              스크립트 복사 ({WIDGET_SCRIPT_VERSION})
             </button>
             <button
               type="button"
