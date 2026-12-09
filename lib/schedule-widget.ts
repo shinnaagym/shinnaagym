@@ -105,8 +105,12 @@ export async function getCoachWeekScheduleByName(coachName: string): Promise<Coa
         kind: "session",
       });
     } else {
+      // 상담은 메모(전화번호 등 자유 입력)를 그대로 보여주면 길고 알아보기
+      // 힘들어서 "상담 - 이름"처럼 종류를 먼저 밝힌다. 개인 일정·수업
+      // 불가는 메모 자체가 사유라 그대로 둔다.
+      const label = s.memo || FALLBACK_LABEL[s.entry_type];
       day.items.push({
-        name: s.memo || FALLBACK_LABEL[s.entry_type],
+        name: s.entry_type === "consultation" ? `상담 - ${label}` : label,
         ordinal: 0,
         total: 0,
         hour: s.session_hour,
