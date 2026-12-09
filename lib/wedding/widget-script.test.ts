@@ -88,7 +88,7 @@ const sizeOf = (n: MockNode) => n.props.size as { width: number; height: number 
 test("달력 큰 위젯: 이번 달 5주, 칸에 일정 표시, 넘치면 +N, 누르면 앱 캘린더", async () => {
   const r = await run({ data, cal, param: "calendar", family: "systemLarge" });
   assert.ok(r.requests.some((u) => u.endsWith("&view=cal")));
-  assert.equal(r.url, "https://x.test/wedding/calendar");
+  assert.equal(r.url, "webapp://x.test/wedding/calendar");
   assert.equal(r.texts[0], "12월");
   for (const t of ["💕 400일", "박지수 결혼식", "대구여행"]) assert.ok(r.texts.includes(t), t);
   assert.ok(r.texts.some((t) => /^\+\d$/.test(t)), "+N 표시");

@@ -7,11 +7,13 @@
  * 눌러서 체크하는 목록(UITable)이 열린다.
  */
 /** 스크립트가 바뀔 때마다 올린다 — 체크 목록·▶ 메뉴에 표시돼서 새 스크립트를 붙였는지 확인할 수 있다. */
-export const WIDGET_SCRIPT_VERSION = "v7";
+export const WIDGET_SCRIPT_VERSION = "v8";
 
 export function widgetScript(origin: string, token: string): string {
   const api = JSON.stringify(`${origin}/api/wedding/widget?t=${token}`);
-  const app = JSON.stringify(`${origin}/wedding/calendar`);
+  // webapp:// 은 홈 화면에 추가한 웹앱(종수진♥️)을 사파리 대신 바로 연다(iOS 16.4+).
+  // 경로는 무시되고 시작 화면(/wedding/calendar)으로 열릴 수 있다.
+  const app = JSON.stringify(`${origin.replace(/^https?:\/\//, "webapp://")}/wedding/calendar`);
   return `// 종수진♥️ 오늘 할일·습관 위젯 (Scriptable)
 // 위젯 편집 > Parameter: todo(할일, 기본) / habit(습관) / all(둘 다) / calendar(달력)
 // 할일 위젯을 누르면 체크 목록이 열려서, 항목을 눌러 바로 체크할 수 있어요.
