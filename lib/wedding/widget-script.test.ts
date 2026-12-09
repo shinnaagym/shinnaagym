@@ -124,10 +124,21 @@ test("달력: 불러오기 실패·주소 오류·잠금화면", async () => {
   assert.deepEqual((await run({ cal, param: "calendar" })).texts, ["달력은 홈 화면 위젯으로 써주세요"]);
 });
 
-test("달력: 앱 안에서 ▶ 실행하면 큰 위젯 미리보기", async () => {
-  const r = await run({ cal, param: "calendar", ...app });
-  assert.equal(r.presented, "widget");
-  assert.equal(r.texts[0], "12월");
+test("▶로 직접 실행: 메뉴(버전 표시)에서 할일 목록·달력 미리보기를 고른다", async () => {
+  const menu = await run({ data, cal, ...app });
+  assert.equal(menu.alerts.length, 1);
+  assert.match(menu.alerts[0].title, /스크립트 v\d+/);
+  assert.equal(menu.presented, "");
+  const todo = await run({ data, cal, ...app, alertPick: 0 });
+  assert.equal(todo.presented, "table");
+  assert.ok(todo.list.includes("[img] 가다실"));
+  const habit = await run({ data, cal, ...app, alertPick: 1 });
+  assert.deepEqual(habit.list, ["[img] 발음 연습", "앱에서 열기 ›"]);
+  const month = await run({ data, cal, ...app, alertPick: 2 });
+  assert.equal(month.presented, "widget");
+  assert.equal(month.texts[0], "12월");
+  const week = await run({ data, cal, ...app, alertPick: 3 });
+  assert.equal(week.texts[0], "12월 6일 ~ 12일");
 });
 
 test("Parameter: 대문자·따옴표·띄어쓰기·한글도 달력으로 알아듣는다", async () => {

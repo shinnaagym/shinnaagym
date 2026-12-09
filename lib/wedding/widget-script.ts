@@ -6,6 +6,9 @@
  * 에서 오늘 할일·습관을 읽어와 위젯으로 그린다. 위젯을 누르면 Scriptable에서 같은 스크립트가 실행되며
  * 눌러서 체크하는 목록(UITable)이 열린다.
  */
+/** 스크립트가 바뀔 때마다 올린다 — 체크 목록·▶ 메뉴에 표시돼서 새 스크립트를 붙였는지 확인할 수 있다. */
+export const WIDGET_SCRIPT_VERSION = "v5";
+
 export function widgetScript(origin: string, token: string): string {
   const api = JSON.stringify(`${origin}/api/wedding/widget?t=${token}`);
   const app = JSON.stringify(`${origin}/wedding/calendar`);
@@ -13,6 +16,8 @@ export function widgetScript(origin: string, token: string): string {
 // 위젯 편집 > Parameter: todo(할일, 기본) / habit(습관) / all(둘 다) / calendar(달력)
 // 할일 위젯을 누르면 체크 목록이 열려서, 항목을 눌러 바로 체크할 수 있어요.
 // 달력(calendar)은 홈 화면 위젯 크기에 따라 큰 위젯=한 달, 중간=한 주, 작은=작은 달력으로 그려요.
+// Scriptable에서 ▶로 실행하면 할일·습관 체크 목록이나 달력 미리보기를 골라 볼 수 있어요.
+const VERSION = "${WIDGET_SCRIPT_VERSION}";
 const API = ${api};
 const APP = ${app};
 const query = args.queryParameters || {};
@@ -25,7 +30,7 @@ const MODES = {
   달력: "calendar", 캘린더: "calendar", 한달: "calendar", 이번주: "calendar", 주간: "calendar",
 };
 const rawMode = String(query.mode || args.widgetParameter || "todo").toLowerCase().replace(/[^a-z가-힣]/g, "");
-const mode = MODES[rawMode] || "todo";
+let mode = MODES[rawMode] || "todo";
 
 async function load() {
   try {
@@ -149,7 +154,7 @@ async function showChecklist() {
     head.isHeader = true;
     head.height = 64;
     const label = mode === "habit" ? "오늘 습관" : mode === "all" ? "오늘 할일·습관" : "오늘 할일";
-    const h = head.addText(label, "눌러서 체크해요");
+    const h = head.addText(label, "눌러서 체크해요 · 스크립트 " + VERSION);
     h.titleFont = Font.boldSystemFont(20);
     h.subtitleColor = Color.gray();
     table.addRow(head);
@@ -375,14 +380,14 @@ function drawMini(w, cal, size) {
   }
 }
 
-async function buildCalendarWidget() {
+async function buildCalendarWidget(familyOverride) {
   let cal = null;
   try {
     const req = new Request(API + "&view=cal");
     req.timeoutInterval = 10;
     cal = await req.loadJSON();
   } catch (e) {}
-  const family = config.widgetFamily || "systemLarge";
+  const family = familyOverride || config.widgetFamily || "systemLarge";
   const w = new ListWidget();
   w.url = APP;
   w.backgroundColor = BG;
@@ -403,10 +408,34 @@ async function buildCalendarWidget() {
   return w;
 }
 
-if (config.runsInWidget && isCalendar) Script.setWidget(await buildCalendarWidget());
-else if (isCalendar) await (await buildCalendarWidget()).presentLarge();
-else if (config.runsInWidget) await buildWidget();
-else await showChecklist();
+// ▶로 직접 실행했을 때: 무엇을 볼지 고른다(위젯에 보이는 내용은 위젯 편집의 Parameter가 정한다).
+async function pickInApp() {
+  const a = new Alert();
+  a.title = "종수진♥️ 위젯 · 스크립트 " + VERSION;
+  a.message = "홈 화면·잠금화면 위젯에 무엇이 보일지는 위젯을 길게 눌러 '위젯 편집'의 Parameter로 정해요. (달력: calendar 또는 달력)";
+  a.addAction("☑️ 할일 체크 목록");
+  a.addAction("◎ 습관 체크 목록");
+  a.addAction("📅 달력 미리보기 · 큰 위젯(한 달)");
+  a.addAction("📅 달력 미리보기 · 중간 위젯(이번 주)");
+  a.addCancelAction("닫기");
+  return await a.presentSheet();
+}
+
+if (config.runsInWidget) {
+  if (isCalendar) Script.setWidget(await buildCalendarWidget());
+  else await buildWidget();
+} else if (query.mode) {
+  // 할일·습관 위젯을 눌러서 열렸을 때
+  if (isCalendar) await (await buildCalendarWidget("systemLarge")).presentLarge();
+  else await showChecklist();
+} else {
+  const pick = await pickInApp();
+  if (pick === 0 || pick === 1) {
+    mode = pick === 0 ? "todo" : "habit";
+    await showChecklist();
+  } else if (pick === 2) await (await buildCalendarWidget("systemLarge")).presentLarge();
+  else if (pick === 3) await (await buildCalendarWidget("systemMedium")).presentMedium();
+}
 Script.complete();
 `;
 }

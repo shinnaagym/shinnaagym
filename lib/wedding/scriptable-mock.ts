@@ -22,6 +22,8 @@ export interface RunOptions {
   screenWidth?: number;
   /** 앱 안 체크 목록이 뜬 뒤, 이 제목의 줄을 누른다 */
   tap?: string;
+  /** ▶ 실행 때 뜨는 메뉴(Alert)에서 고를 번호(-1 = 닫기) */
+  alertPick?: number;
 }
 
 export async function runWidgetScript(opts: RunOptions) {
@@ -148,7 +150,22 @@ export async function runWidgetScript(opts: RunOptions) {
     }
   }
   const font = (weight: string) => (size: number) => ({ size, weight });
+  const alerts: { title: string; actions: string[] }[] = [];
+  class Alert {
+    title = "";
+    message = "";
+    actions: string[] = [];
+    addAction(t: string) {
+      this.actions.push(t);
+    }
+    addCancelAction() {}
+    async presentSheet() {
+      alerts.push({ title: this.title, actions: this.actions });
+      return opts.alertPick ?? -1;
+    }
+  }
   const env = {
+    Alert,
     args: { widgetParameter: param, queryParameters: query },
     config: { widgetFamily: family, runsInWidget: inWidget },
     Request: class {
@@ -206,5 +223,5 @@ export async function runWidgetScript(opts: RunOptions) {
     await row.onSelect();
   }
   const list = tableRows.filter((r) => !r.isHeader).map((r) => r.cells.join(" "));
-  return { texts, symbols, widget: made[0], url: made[0]?.props.url as string | undefined, presented, list, posts, requests };
+  return { texts, symbols, widget: made[0], url: made[0]?.props.url as string | undefined, presented, list, posts, requests, alerts };
 }
