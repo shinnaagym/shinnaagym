@@ -2,7 +2,7 @@
 // 컬럼 이름은 전부 이 파일의 상수에서만 오므로 SQL에 그대로 넣어도 안전하다.
 import { query } from "../db";
 import { diffDays, isDateKey, isMonthKey, isTime, todayKST } from "./dates";
-import { BUDGET_CATEGORIES, DATE_ACCOUNT_CATEGORY, EXPENSE_CATEGORIES, FIXED_CATEGORIES, REPEAT_LABELS, SAVING_KIND_LABELS } from "./types";
+import { BUDGET_CATEGORIES, DATE_ACCOUNT_CATEGORY, EXPENSE_CATEGORIES, FIXED_CATEGORIES, REPEAT_LABELS, SAVING_KIND_LABELS, SAVING_REPEAT_LABELS } from "./types";
 
 type Values = Record<string, string | number | boolean | null>;
 type Body = Record<string, unknown>;
@@ -161,6 +161,7 @@ export const RESOURCES: Record<string, ResourceDef> = {
       if (!name) return { ok: false, error: "상품·종목 이름을 입력해주세요." };
       const a = amount(b.amount);
       if (!a) return { ok: false, error: "금액을 입력해주세요." };
+      const repeat = oneOf(b.repeat, Object.keys(SAVING_REPEAT_LABELS), "none");
       return {
         ok: true,
         values: {
@@ -170,6 +171,9 @@ export const RESOURCES: Record<string, ResourceDef> = {
           name,
           amount: a,
           memo: text(b.memo, 300),
+          repeat,
+          // 끝나는 날은 반복일 때만, 첫 회차 이후여야 의미가 있다.
+          repeat_end: repeat !== "none" && isDateKey(b.repeatEnd) && b.repeatEnd >= b.spentOn ? b.repeatEnd : null,
         },
       };
     },

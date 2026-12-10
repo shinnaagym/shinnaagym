@@ -16,8 +16,8 @@ test("monthSummary counts invest/saving and respects fixed start month", () => {
     [fx(100, "2026-12", 1), fx(50, "2027-01")],
     [{ id: 1, spentOn: "2026-12-01", ownerId: null, category: "식비", amount: 200, memo: "" }],
     [
-      { id: 1, spentOn: "2026-12-05", ownerId: 1, kind: "invest", name: "주식", amount: 300, memo: "" },
-      { id: 2, spentOn: "2026-12-05", ownerId: null, kind: "saving", name: "적금", amount: 150, memo: "" },
+      { id: 1, spentOn: "2026-12-05", startOn: "2026-12-05", repeat: "none", repeatEnd: null, ownerId: 1, kind: "invest", name: "주식", amount: 300, memo: "" },
+      { id: 2, spentOn: "2026-12-05", startOn: "2026-12-05", repeat: "none", repeatEnd: null, ownerId: null, kind: "saving", name: "적금", amount: 150, memo: "" },
     ],
   );
   assert.deepEqual(s.total, { income: 1000, fixed: 100, spent: 200, invest: 300, saving: 150, transfer: 0, left: 250 });
@@ -49,7 +49,7 @@ test("date account deposits are transfers: counted per person and for 우리, no
     ],
     [dep(1), dep(2)],
     [{ id: 1, spentOn: "2026-12-01", ownerId: null, category: "데이트", amount: 300000, memo: "" }],
-    [{ id: 1, spentOn: "2026-12-05", ownerId: null, kind: "saving", name: "결혼자금", amount: 500000, memo: "" }],
+    [{ id: 1, spentOn: "2026-12-05", startOn: "2026-12-05", repeat: "none", repeatEnd: null, ownerId: null, kind: "saving", name: "결혼자금", amount: 500000, memo: "" }],
   );
   assert.equal(s.perMember[0].bucket.left, 2500000);
   assert.equal(s.shared.transfer, 1000000);

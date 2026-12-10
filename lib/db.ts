@@ -134,7 +134,7 @@ const SEED_HOLIDAYS_2027: Array<[string, string]> = [
 // 무거운 CREATE/ALTER 블록 전체는 건너뛴다. 아래 마이그레이션 내용을 바꿀
 // 때는(컬럼/인덱스 추가 등) 반드시 이 숫자를 올려야 다음 콜드 스타트에서
 // 실제로 적용된다.
-const SCHEMA_VERSION = 68;
+const SCHEMA_VERSION = 69;
 
 function runFullMigration(): Promise<void> {
   return getPool()
@@ -1160,6 +1160,9 @@ function runFullMigration(): Promise<void> {
               checked BOOLEAN NOT NULL DEFAULT false
             );
             CREATE INDEX IF NOT EXISTS wedding_trip_items_trip_idx ON wedding_trip_items (trip_id);
+            -- 투자·적금 반복(매주/매달/매년). spent_on이 첫 회차, repeat_end(선택)까지 자동으로 이어진다.
+            ALTER TABLE wedding_savings ADD COLUMN IF NOT EXISTS repeat TEXT NOT NULL DEFAULT 'none';
+            ALTER TABLE wedding_savings ADD COLUMN IF NOT EXISTS repeat_end TEXT;
             -- 할일(날짜 하루짜리 체크 항목)과 습관(요일마다 반복, 날짜별 체크 기록).
             -- widget_token은 아이폰 잠금화면 위젯(Scriptable)이 로그인 없이 그 사람의
             -- 오늘 할일·습관만 읽어가는 개인 비밀 주소용이다.

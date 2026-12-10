@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { addMonths, formatWon, weekdayLabel } from "@/lib/wedding/dates";
+import { addDays, addMonths, formatWon, weekdayLabel } from "@/lib/wedding/dates";
 import { fixedApplies, isDateDeposit, type DateAccount, type MonthSummary } from "@/lib/wedding/summary";
 import type { SavingsTotals } from "@/lib/wedding/store";
 import {
@@ -10,8 +10,10 @@ import {
   EXPENSE_CATEGORIES,
   FIXED_CATEGORIES,
   SAVING_KIND_LABELS,
+  SAVING_REPEAT_LABELS,
   US_COLOR,
   type SavingKind,
+  type SavingRepeat,
   type WeddingExpense,
   type WeddingFixedCost,
   type WeddingIncome,
@@ -76,7 +78,19 @@ type FixedDraft = {
   startMonth: string;
   memo: string;
 };
-type SavingDraft = { id?: number; spentOn: string; ownerId: number | null; kind: SavingKind; name: string; amount: string; memo: string };
+type SavingDraft = {
+  id?: number;
+  spentOn: string; // 반복이면 첫 회차 날짜
+  ownerId: number | null;
+  kind: SavingKind;
+  name: string;
+  amount: string;
+  memo: string;
+  repeat: SavingRepeat;
+  repeatEnd: string | null;
+  /** 반복 기록을 목록에서 눌렀을 때 그 회차 날짜 */
+  occurrence?: string;
+};
 type IncomeDraft = { id?: number; memberId: number; label: string; amount: string };
 
 const man = (n: number) => `${(Math.round(n / 1000) / 10).toLocaleString("ko-KR")}만`;
@@ -107,7 +121,7 @@ export function MoneyView(props: Props) {
         memo: "",
       });
     } else if (tab === "savings") {
-      setSaving({ spentOn: defaultDate, ownerId: me.id, kind: "saving", name: "", amount: "", memo: "" });
+      setSaving({ spentOn: defaultDate, ownerId: me.id, kind: "saving", name: "", amount: "", memo: "", repeat: "none", repeatEnd: null });
     } else if (tab === "incomes") {
       setIncome({ memberId: me.id, label: "월급", amount: "" });
     } else {
@@ -149,8 +163,21 @@ export function MoneyView(props: Props) {
   }
   async function saveSaving() {
     if (!saving) return;
-    const body = { ...saving, amount: Number(saving.amount) };
+    const { occurrence: _occurrence, ...rest } = saving;
+    void _occurrence;
+    const body = { ...rest, amount: Number(saving.amount) };
     const ok = await run(() => api(saving.id ? "PUT" : "POST", "/api/wedding/savings", body));
+    if (ok) setSaving(null);
+  }
+
+  /** 반복 기록을 이 회차부터 그만 넣기(이전 회차까지만 남김). */
+  async function stopSavingFrom(date: string) {
+    if (!saving?.id) return;
+    const { occurrence: _occurrence, ...rest } = saving;
+    void _occurrence;
+    const ok = await run(() =>
+      api("PUT", "/api/wedding/savings", { ...rest, amount: Number(saving.amount), repeatEnd: addDays(date, -1) }),
+    );
     if (ok) setSaving(null);
   }
   async function saveIncome() {
@@ -473,12 +500,23 @@ export function MoneyView(props: Props) {
             ) : (
               <ul className="space-y-1.5">
                 {savings.map((sv) => (
-                  <li key={sv.id}>
+                  <li key={`${sv.id}-${sv.spentOn}`}>
                     <button
                       type="button"
                       onClick={() => {
                         setError("");
-                        setSaving({ ...sv, amount: String(sv.amount) });
+                        setSaving({
+                          id: sv.id,
+                          spentOn: sv.startOn,
+                          ownerId: sv.ownerId,
+                          kind: sv.kind,
+                          name: sv.name,
+                          amount: String(sv.amount),
+                          memo: sv.memo,
+                          repeat: sv.repeat,
+                          repeatEnd: sv.repeatEnd,
+                          occurrence: sv.spentOn,
+                        });
                       }}
                       className="flex w-full items-center gap-3 rounded-2xl bg-[#f6f7f9] px-4 py-3 text-left"
                     >
@@ -489,6 +527,7 @@ export function MoneyView(props: Props) {
                           <span style={{ color: sv.kind === "invest" ? "#7a5bd6" : "#2f9e65" }}>{SAVING_KIND_LABELS[sv.kind]}</span>
                           {" · "}
                           {Number(sv.spentOn.slice(5, 7))}/{Number(sv.spentOn.slice(8))}
+                          {sv.repeat !== "none" && <span className="text-[#ff9f1c]"> · 🔁 {SAVING_REPEAT_LABELS[sv.repeat]}</span>}
                           {sv.memo ? ` · ${sv.memo}` : ""}
                         </div>
                       </div>
@@ -685,8 +724,48 @@ export function MoneyView(props: Props) {
             <Label>누구 돈인가요?</Label>
             <OwnerChips value={saving.ownerId} onChange={(v) => setSaving({ ...saving, ownerId: v })} members={members} meId={me.id} />
             {saving.ownerId === null && <p className="mt-2 text-[13px] text-[#e0587a]">💑 데이트 통장에서 넣는 결혼자금으로 계산돼요</p>}
-            <Label>날짜</Label>
+            <Label>반복 (선택)</Label>
+            <div className="grid grid-cols-4 gap-2">
+              {(Object.keys(SAVING_REPEAT_LABELS) as SavingRepeat[]).map((r) => (
+                <button
+                  key={r}
+                  type="button"
+                  onClick={() => setSaving({ ...saving, repeat: r, repeatEnd: r === "none" ? null : saving.repeatEnd })}
+                  className={`rounded-2xl py-3 text-[15px] font-medium transition ${
+                    saving.repeat === r ? "bg-[#ffb547] text-white" : "bg-[#f1f2f4] text-[#666]"
+                  }`}
+                >
+                  {r === "none" ? "안 함" : SAVING_REPEAT_LABELS[r]}
+                </button>
+              ))}
+            </div>
+            {saving.repeat !== "none" && (
+              <p className="mt-2 text-[13px] text-[#999]">
+                {saving.repeat === "weekly" ? "매주 같은 요일" : saving.repeat === "monthly" ? "매달 같은 날(없는 날은 말일)" : "매년 같은 날"}에 자동으로
+                기록돼요. 고치면 모든 회차가 함께 바뀌어요.
+              </p>
+            )}
+            <Label>{saving.repeat === "none" ? "날짜" : "시작 날짜"}</Label>
             <input type="date" className={inputCls} value={saving.spentOn} onChange={(e) => e.target.value && setSaving({ ...saving, spentOn: e.target.value })} />
+            {saving.repeat !== "none" && (
+              <>
+                <Label>끝나는 날 (선택 · 비워두면 계속)</Label>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="date"
+                    className={inputCls}
+                    min={saving.spentOn}
+                    value={saving.repeatEnd ?? ""}
+                    onChange={(e) => setSaving({ ...saving, repeatEnd: e.target.value || null })}
+                  />
+                  {saving.repeatEnd && (
+                    <button type="button" onClick={() => setSaving({ ...saving, repeatEnd: null })} className="shrink-0 px-2 text-[14px] text-[#999]">
+                      지우기
+                    </button>
+                  )}
+                </div>
+              </>
+            )}
             <Label>메모</Label>
             <input className={inputCls} placeholder="예: 3회차 납입, 매수 단가" value={saving.memo} maxLength={300} onChange={(e) => setSaving({ ...saving, memo: e.target.value })} />
             <ErrorText>{error}</ErrorText>
@@ -694,6 +773,19 @@ export function MoneyView(props: Props) {
               <PrimaryButton disabled={busy || !saving.name.trim() || !Number(saving.amount)} onClick={saveSaving}>
                 {saving.id ? "수정할게요" : "기록할게요"}
               </PrimaryButton>
+              {saving.id && saving.repeat !== "none" && saving.occurrence && saving.occurrence > saving.spentOn && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => {
+                    const d = saving.occurrence!;
+                    if (confirm(`${Number(d.slice(5, 7))}/${Number(d.slice(8))} 회차부터 그만 넣을까요? 지난 회차 기록은 그대로 남아요.`)) stopSavingFrom(d);
+                  }}
+                  className="mt-3 w-full rounded-2xl bg-[#f3f4f6] py-3 text-[15px] text-[#555]"
+                >
+                  이 회차부터 그만 넣기
+                </button>
+              )}
               {saving.id && (
                 <DeleteButton busy={busy} onClick={async () => (await run(() => api("DELETE", `/api/wedding/savings?id=${saving.id}`))) && setSaving(null)} />
               )}

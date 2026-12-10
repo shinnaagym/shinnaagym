@@ -200,3 +200,32 @@ export function anniversaries(startDate: string, from: string, to: string): Anni
   }
   return out.sort((a, b) => a.date.localeCompare(b.date));
 }
+
+/**
+ * 반복 투자·적금의 회차 날짜 중 [from, to] 범위(포함)에 드는 것.
+ * 매달·매년은 그 달에 없는 날(31일 등)이면 말일로 당긴다. end(포함)가 있으면 거기까지.
+ */
+export function savingDates(
+  start: string,
+  repeat: "none" | "weekly" | "monthly" | "yearly",
+  from: string,
+  to: string,
+  end: string | null = null,
+): string[] {
+  const last = end && end < to ? end : to;
+  if (repeat === "none") return start >= from && start <= last ? [start] : [];
+  const out: string[] = [];
+  const [, , d] = start.split("-").map(Number);
+  for (let n = 0; n < 5000; n++) {
+    let date: string;
+    if (repeat === "weekly") {
+      date = addDays(start, n * 7);
+    } else {
+      const month = addMonths(start.slice(0, 7), repeat === "monthly" ? n : n * 12);
+      date = `${month}-${pad(Math.min(d, daysInMonth(month)))}`;
+    }
+    if (date > last) break;
+    if (date >= from) out.push(date);
+  }
+  return out;
+}

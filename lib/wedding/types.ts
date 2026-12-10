@@ -63,11 +63,23 @@ export interface WeddingFixedCost {
 }
 
 export type SavingKind = "invest" | "saving";
+export type SavingRepeat = "none" | "weekly" | "monthly" | "yearly";
+export const SAVING_REPEAT_LABELS: Record<SavingRepeat, string> = {
+  none: "반복 안 함",
+  weekly: "매주",
+  monthly: "매달",
+  yearly: "매년",
+};
 export const SAVING_KIND_LABELS: Record<SavingKind, string> = { saving: "적금·저축", invest: "투자" };
 
 export interface WeddingSaving {
   id: number;
+  /** 이 회차의 날짜(반복이면 펼친 날짜) */
   spentOn: string;
+  /** 첫 회차 날짜(반복이 아니면 spentOn과 같음) */
+  startOn: string;
+  repeat: SavingRepeat;
+  repeatEnd: string | null;
   ownerId: number | null;
   kind: SavingKind;
   name: string;

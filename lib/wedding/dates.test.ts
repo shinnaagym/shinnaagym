@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ddayLabel, expandEvents, nextYearlyOccurrence } from "./dates.ts";
+import { ddayLabel, expandEvents, nextYearlyOccurrence, savingDates } from "./dates.ts";
 import type { WeddingEvent } from "./types.ts";
 
 const base: WeddingEvent = {
@@ -46,4 +46,16 @@ test("anniversaries count the first day as day 1 (100일 = +99일)", async () =>
   assert.deepEqual(y2027, ["500일", "600일", "700일", "2주년"]);
   const first = anniversaries("2025-11-07", "2025-01-01", "2025-12-31");
   assert.equal(first.length, 0);
+});
+
+test("반복 투자·적금 회차 날짜", () => {
+  // 매달 31일 → 없는 달은 말일
+  assert.deepEqual(savingDates("2026-01-31", "monthly", "2026-02-01", "2026-04-30"), ["2026-02-28", "2026-03-31", "2026-04-30"]);
+  // 매주, 시작 전 범위는 빼고 끝나는 날까지만
+  assert.deepEqual(savingDates("2026-12-03", "weekly", "2026-12-01", "2026-12-31", "2026-12-20"), ["2026-12-03", "2026-12-10", "2026-12-17"]);
+  // 매년
+  assert.deepEqual(savingDates("2025-03-10", "yearly", "2026-01-01", "2027-12-31"), ["2026-03-10", "2027-03-10"]);
+  // 반복 안 함
+  assert.deepEqual(savingDates("2026-12-05", "none", "2026-12-01", "2026-12-31"), ["2026-12-05"]);
+  assert.deepEqual(savingDates("2026-12-05", "none", "2027-01-01", "2027-01-31"), []);
 });

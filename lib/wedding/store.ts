@@ -2,7 +2,7 @@
 import { randomBytes } from "crypto";
 import { query } from "../db";
 import { hashPassword, toMember } from "./auth";
-import { todayKST } from "./dates";
+import { savingDates, todayKST } from "./dates";
 import {
   MEMBER_COLORS,
   type RepeatRule,
@@ -17,6 +17,7 @@ import {
   type WeddingIncome,
   type WeddingMember,
   type SavingKind,
+  type SavingRepeat,
   type WeddingSaving,
   type WeddingSettings,
   type WeddingTrip,
@@ -266,20 +267,48 @@ export async function listExpenses(month: string): Promise<WeddingExpense[]> {
   }));
 }
 
-export async function listSavings(month: string): Promise<WeddingSaving[]> {
-  const { rows } = await query<any>(
-    `SELECT * FROM wedding_savings WHERE spent_on >= $1 AND spent_on < $2 ORDER BY spent_on DESC, id DESC`,
-    [`${month}-01`, `${month}-32`],
-  );
-  return rows.map((r) => ({
+function toSaving(r: any): WeddingSaving {
+  return {
     id: r.id,
     spentOn: r.spent_on,
+    startOn: r.spent_on,
+    repeat: (r.repeat ?? "none") as SavingRepeat,
+    repeatEnd: r.repeat_end ?? null,
     ownerId: r.owner_id,
     kind: r.kind as SavingKind,
     name: r.name,
     amount: Number(r.amount),
     memo: r.memo,
-  }));
+  };
+}
+
+/** [from, to] 기간과 겹칠 수 있는 투자·적금 원본(반복이면 그 전에 시작한 것도). */
+async function savingRowsUpTo(to: string, from = "0000-00-00"): Promise<WeddingSaving[]> {
+  const { rows } = await query<any>(
+    `SELECT * FROM wedding_savings
+     WHERE spent_on <= $1
+       AND ((repeat = 'none' AND spent_on >= $2) OR (repeat <> 'none' AND (repeat_end IS NULL OR repeat_end >= $2)))`,
+    [to, from],
+  );
+  return rows.map(toSaving);
+}
+
+/** 반복 기록을 회차별로 펼친다. capRepeatAt가 있으면 반복 회차는 그날까지만(누적 합계용: 아직 안 넣은 미래 회차 제외). */
+function expandSavings(list: WeddingSaving[], from: string, to: string, capRepeatAt?: string): WeddingSaving[] {
+  const out: WeddingSaving[] = [];
+  for (const s of list) {
+    const end = s.repeat !== "none" && capRepeatAt && (!s.repeatEnd || capRepeatAt < s.repeatEnd) ? capRepeatAt : s.repeatEnd;
+    for (const date of savingDates(s.startOn, s.repeat, from, to, end)) out.push({ ...s, spentOn: date });
+  }
+  return out;
+}
+
+export async function listSavings(month: string): Promise<WeddingSaving[]> {
+  const from = `${month}-01`;
+  const to = `${month}-31`;
+  return expandSavings(await savingRowsUpTo(to, from), from, to).sort(
+    (a, b) => b.spentOn.localeCompare(a.spentOn) || b.id - a.id,
+  );
 }
 
 export interface SavingsTotals {
@@ -291,20 +320,17 @@ export interface SavingsTotals {
 
 /** 올해 누적 / 전체 누적 투자·적금 합계 */
 export async function savingsTotals(year: string): Promise<SavingsTotals> {
-  const { rows } = await query<any>(
-    `SELECT kind, SUM(amount) AS total,
-            SUM(CASE WHEN spent_on LIKE $1 THEN amount ELSE 0 END) AS year_total
-     FROM wedding_savings GROUP BY kind`,
-    [`${year}-%`],
-  );
+  // 반복 기록은 오늘까지 넣은 회차만 누적에 센다(한 번 기록은 날짜와 상관없이 그대로).
+  const all = expandSavings(await savingRowsUpTo("9999-12-31"), "0000-00-00", "9999-12-31", todayKST());
   const t: SavingsTotals = { yearInvest: 0, yearSaving: 0, allInvest: 0, allSaving: 0 };
-  for (const r of rows) {
-    if (r.kind === "invest") {
-      t.allInvest = Number(r.total);
-      t.yearInvest = Number(r.year_total);
+  for (const s of all) {
+    const inYear = s.spentOn.startsWith(`${year}-`);
+    if (s.kind === "invest") {
+      t.allInvest += s.amount;
+      if (inYear) t.yearInvest += s.amount;
     } else {
-      t.allSaving += Number(r.total);
-      t.yearSaving += Number(r.year_total);
+      t.allSaving += s.amount;
+      if (inYear) t.yearSaving += s.amount;
     }
   }
   return t;
@@ -322,16 +348,13 @@ export interface YearMonthRow {
 /** 연간 보기용: 해당 연도 12개월의 수입·지출·투자·적금 합계(둘 합산). 고정비는 호출부에서 계산. */
 export async function yearTotals(year: string): Promise<YearMonthRow[]> {
   const like = `${year}-%`;
-  const [inc, exp, sav] = await Promise.all([
+  const [inc, exp, savList] = await Promise.all([
     query<any>(`SELECT month, SUM(amount) AS t FROM wedding_incomes WHERE month LIKE $1 GROUP BY month`, [like]),
     query<any>(
       `SELECT substring(spent_on, 1, 7) AS month, SUM(amount) AS t FROM wedding_expenses WHERE spent_on LIKE $1 GROUP BY 1`,
       [like],
     ),
-    query<any>(
-      `SELECT substring(spent_on, 1, 7) AS month, kind, SUM(amount) AS t FROM wedding_savings WHERE spent_on LIKE $1 GROUP BY 1, 2`,
-      [like],
-    ),
+    savingRowsUpTo(`${year}-12-31`, `${year}-01-01`),
   ]);
   const rows: YearMonthRow[] = Array.from({ length: 12 }, (_, i) => ({
     month: `${year}-${String(i + 1).padStart(2, "0")}`,
@@ -344,11 +367,11 @@ export async function yearTotals(year: string): Promise<YearMonthRow[]> {
   const at = (m: string) => rows[Number(m.slice(5, 7)) - 1];
   for (const r of inc.rows) Object.assign(at(r.month), { income: Number(r.t), hasData: true });
   for (const r of exp.rows) Object.assign(at(r.month), { spent: Number(r.t), hasData: true });
-  for (const r of sav.rows) {
-    const row = at(r.month);
+  for (const s of expandSavings(savList, `${year}-01-01`, `${year}-12-31`)) {
+    const row = at(s.spentOn.slice(0, 7));
     row.hasData = true;
-    if (r.kind === "invest") row.invest += Number(r.t);
-    else row.saving += Number(r.t);
+    if (s.kind === "invest") row.invest += s.amount;
+    else row.saving += s.amount;
   }
   return rows;
 }
@@ -358,12 +381,15 @@ export async function usOutflowBetween(fromMonth: string, month: string): Promis
   if (fromMonth > month) return 0;
   const start = `${fromMonth}-01`;
   const end = `${month}-32`;
-  const { rows } = await query<{ t: string | null }>(
-    `SELECT (SELECT COALESCE(SUM(amount), 0) FROM wedding_expenses WHERE owner_id IS NULL AND spent_on >= $1 AND spent_on < $2)
-          + (SELECT COALESCE(SUM(amount), 0) FROM wedding_savings WHERE owner_id IS NULL AND spent_on >= $1 AND spent_on < $2) AS t`,
-    [start, end],
-  );
-  return Number(rows[0]?.t ?? 0);
+  const [{ rows }, sav] = await Promise.all([
+    query<{ t: string | null }>(
+      `SELECT COALESCE(SUM(amount), 0) AS t FROM wedding_expenses WHERE owner_id IS NULL AND spent_on >= $1 AND spent_on < $2`,
+      [start, end],
+    ),
+    savingRowsUpTo(`${month}-31`, start),
+  ]);
+  const savTotal = expandSavings(sav.filter((s) => s.ownerId === null), start, `${month}-31`).reduce((t, s) => t + s.amount, 0);
+  return Number(rows[0]?.t ?? 0) + savTotal;
 }
 
 export async function listBudgetItems(): Promise<WeddingBudgetItem[]> {
@@ -512,9 +538,10 @@ export async function memberByWidgetToken(token: string): Promise<number | null>
 
 /** 지난달 투자·적금 기록을 이번 달 같은 날짜로 복사(이번 달에 이미 있으면 건너뜀). 말일은 그 달 마지막 날로. */
 export async function copySavingsFromPrevMonth(prevMonth: string, month: string): Promise<number> {
-  const existing = await listSavings(month);
+  // 반복 기록은 이미 자동으로 이어지므로 한 번짜리 기록만 복사한다.
+  const existing = (await listSavings(month)).filter((s) => s.repeat === "none");
   if (existing.length) return 0;
-  const prev = await listSavings(prevMonth);
+  const prev = (await listSavings(prevMonth)).filter((s) => s.repeat === "none");
   const [y, m] = month.split("-").map(Number);
   const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
   for (const s of prev) {
