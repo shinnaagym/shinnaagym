@@ -132,7 +132,7 @@ export function activityMessage(
     case "savings":
       return {
         title: `🌱 ${actor}님이 ${v.kind === "invest" ? "투자" : "적금"}을 기록했어요`,
-        body: `${v.name} ${won(v.amount)}`,
+        body: `${v.name} ${won(v.amount)}${v.repeat === "weekly" ? " · 매주" : v.repeat === "monthly" ? " · 매달" : v.repeat === "yearly" ? " · 매년" : ""}`,
         url: "/wedding/money",
       };
     case "fixed":
