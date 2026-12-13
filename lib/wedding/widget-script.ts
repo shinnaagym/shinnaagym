@@ -7,7 +7,7 @@
  * 눌러서 체크하는 목록(UITable)이 열린다.
  */
 /** 스크립트가 바뀔 때마다 올린다 — 체크 목록·▶ 메뉴에 표시돼서 새 스크립트를 붙였는지 확인할 수 있다. */
-export const WIDGET_SCRIPT_VERSION = "v8";
+export const WIDGET_SCRIPT_VERSION = "v9";
 
 export function widgetScript(origin: string, token: string): string {
   const api = JSON.stringify(`${origin}/api/wedding/widget?t=${token}`);
@@ -69,6 +69,7 @@ function symbolName(it) {
 }
 
 const emptyText = mode === "habit" ? "오늘 할 습관이 없어요" : "오늘 할일 없음 🎉";
+const allDoneText = mode === "habit" ? "오늘 습관 다 했어요 🎉" : "오늘 할일 다 했어요 🎉";
 const errorText = (data) => (data && data.error ? "위젯 주소를 다시 복사해주세요" : "불러오지 못했어요");
 
 // ── 위젯 ────────────────────────────────────────────────────────────────
@@ -94,9 +95,9 @@ async function buildWidget() {
     w.setPadding(0, 2, 0, 0);
   }
 
-  const items = itemsOf(data);
-  // 아직 안 한 것을 위로
-  items.sort((a, b) => Number(a.done) - Number(b.done));
+  // 체크한 항목은 위젯에서 빼고 아직 안 한 것만 보여준다(체크 목록에서는 그대로 보여서 되돌릴 수 있다).
+  const all = itemsOf(data);
+  const items = all.filter((it) => !it.done);
   const max = lock ? 3 : family === "systemLarge" ? 12 : 5;
   const size = lock ? 13 : 14;
 
@@ -105,7 +106,7 @@ async function buildWidget() {
     t.font = Font.systemFont(12);
     t.textColor = dim;
   } else if (items.length === 0) {
-    const t = w.addText(emptyText);
+    const t = w.addText(all.length ? allDoneText : emptyText);
     t.font = Font.systemFont(size);
     t.textColor = dim;
   } else {
