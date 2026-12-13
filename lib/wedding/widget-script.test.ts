@@ -14,21 +14,25 @@ const data = {
 
 const app = { inWidget: false, family: null };
 
-test("잠금화면: 할일만, 안 한 것 먼저, 누르면 체크 목록을 여는 주소", async () => {
+test("잠금화면: 할일만, 체크한 항목은 빼고, 누르면 체크 목록을 여는 주소", async () => {
   const r = await run({ data });
-  assert.deepEqual(r.texts, ["지피티 식단 사진", "가다실", "수지니 필라이즈"]);
-  assert.deepEqual(r.symbols, ["square", "square", "checkmark.square.fill"]);
+  assert.deepEqual(r.texts, ["지피티 식단 사진", "가다실"]);
+  assert.deepEqual(r.symbols, ["square", "square"]);
   assert.equal(r.url, "scriptable:///run/%ED%95%A0%EC%9D%BC%20%EC%9C%84%EC%A0%AF?mode=todo");
 });
 
-test("all: 넘치면 '+N개 더'", async () => {
+test("all: 넘치면 '+N개 더'(체크한 항목은 세지 않음)", async () => {
   const r = await run({ data, param: "all" });
-  assert.deepEqual(r.texts, ["지피티 식단 사진", "가다실", "+ 2개 더"]);
+  assert.deepEqual(r.texts, ["지피티 식단 사진", "가다실", "발음 연습"]);
+  const more = await run({ data: { ...data, todos: [...data.todos, { id: 4, title: "택배", done: false }] }, param: "all" });
+  assert.deepEqual(more.texts, ["지피티 식단 사진", "가다실", "+ 2개 더"]);
   assert.equal(r.url?.endsWith("?mode=all"), true);
 });
 
 test("위젯: habit / 빈 목록 / 오류", async () => {
   assert.deepEqual((await run({ data, param: "habit" })).texts, ["발음 연습"]);
+  const allDone = { ...data, todos: data.todos.map((t) => ({ ...t, done: true })) };
+  assert.deepEqual((await run({ data: allDone })).texts, ["오늘 할일 다 했어요 🎉"]);
   assert.deepEqual((await run({ data: { ...data, todos: [] } })).texts, ["오늘 할일 없음 🎉"]);
   assert.deepEqual((await run({ data: { error: "x" } })).texts, ["위젯 주소를 다시 복사해주세요"]);
   assert.deepEqual((await run({ data: new Error("offline") })).texts, ["불러오지 못했어요"]);
