@@ -26,7 +26,7 @@ const BAD_TOKEN = () => fail("위젯 주소가 바뀌었어요. 앱의 '우리' 
 async function todayFor(memberId: number) {
   const today = todayKST();
   const mine = (o: number | null) => o === null || o === memberId;
-  const [todos, habits] = await Promise.all([listTodos(today, today), listHabits(today, today)]);
+  const [todos, habits] = await Promise.all([listTodos(today, today, memberId), listHabits(today, today)]);
   return {
     date: today,
     todos: todos.filter((t) => mine(t.ownerId)).map((t) => ({ id: t.id, title: t.title, done: t.done })),
@@ -88,7 +88,7 @@ export async function POST(req: NextRequest) {
   const done = b.done === true;
   const now = await todayFor(memberId);
   // 오늘 이 사람에게 보이는 항목만 바꿀 수 있다.
-  if (b.kind === "todo" && now.todos.some((t) => t.id === id)) await setTodoDone(id, done);
+  if (b.kind === "todo" && now.todos.some((t) => t.id === id)) await setTodoDone(id, done, memberId);
   else if (b.kind === "habit" && now.habits.some((h) => h.id === id)) await setHabitCheck(id, now.date, done);
   else return fail("항목을 찾을 수 없어요.", 404);
   return NextResponse.json(await todayFor(memberId), NO_STORE);

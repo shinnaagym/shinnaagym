@@ -13,6 +13,7 @@ import {
   PrimaryButton,
   Row,
   Sheet,
+  Toggle,
   inputCls,
   ownerColor,
   ownerLabel,
@@ -86,7 +87,14 @@ export function TodoRow({
       </button>
       <button type="button" onClick={onOpen} className="flex min-w-0 flex-1 items-start gap-2 py-2.5 text-left">
         <div className="min-w-0 flex-1">
-          <div className={`break-words text-[16px] ${done ? "text-[#b0b3b8] line-through" : ""}`}>{todo.title}</div>
+          <div className={`break-words text-[16px] ${done ? "text-[#b0b3b8] line-through" : ""}`}>
+            {todo.secret && (
+              <span className="mr-1" title="비밀 할일 · 나만 보여요" aria-label="비밀 할일">
+                🤫
+              </span>
+            )}
+            {todo.title}
+          </div>
           {todo.firstDate && (
             <div className="text-[12px] text-[#e2553f]/80">
               ↪ {Number(todo.firstDate.slice(5, 7))}/{Number(todo.firstDate.slice(8))}부터 미룬 할일
@@ -269,10 +277,24 @@ export function TodoSheet({ draft, setDraft, members, meId, busy, error, onSave,
               if (e.key === "Enter" && draft.title.trim() && !e.nativeEvent.isComposing) onSave();
             }}
           />
-          <div className="mt-4">
-            <OwnerChips value={draft.ownerId} onChange={(v) => setDraft({ ...draft, ownerId: v })} members={members} meId={meId} />
-          </div>
+          {!draft.secret && (
+            <div className="mt-4">
+              <OwnerChips value={draft.ownerId} onChange={(v) => setDraft({ ...draft, ownerId: v })} members={members} meId={meId} />
+            </div>
+          )}
           <div className="mt-6">
+            <Row icon="🤫" label="비밀 할일 (나만 보기)">
+              <Toggle
+                label="비밀 할일"
+                checked={draft.secret}
+                onChange={(v) => setDraft({ ...draft, secret: v, ownerId: v ? meId : draft.ownerId })}
+              />
+            </Row>
+            {draft.secret && (
+              <p className="-mt-1 mb-2 rounded-xl bg-[#f4effd] px-3 py-2 text-[13px] leading-relaxed text-[#7a5bd6]">
+                내 화면에만 보여요. 상대방 캘린더·위젯에 안 나오고 알림도 가지 않아요. 서프라이즈 준비에 써보세요 🎁
+              </p>
+            )}
             <Row icon="📅" label="날짜">
               <input
                 type="date"

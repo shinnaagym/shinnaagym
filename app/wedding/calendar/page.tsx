@@ -30,7 +30,7 @@ export default async function WeddingCalendarPage({
     listDdays(),
     getSettings(),
     listTrips(),
-    listTodos(from, to),
+    listTodos(from, to, me.id),
     listHabits(yearAgo < from ? yearAgo : from, to > today ? to : today),
   ]);
   return (

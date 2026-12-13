@@ -218,7 +218,7 @@ export function CalendarView({
 
   function openTodo(date: string) {
     setError("");
-    setTodoDraft({ title: "", ownerId: me.id, date, done: false, color: null, memo: "", firstDate: null });
+    setTodoDraft({ title: "", ownerId: me.id, date, done: false, color: null, memo: "", firstDate: null, secret: false });
   }
   function openHabit(date: string) {
     setError("");

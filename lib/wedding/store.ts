@@ -459,6 +459,7 @@ function toTodo(r: any): WeddingTodo {
     color: r.color,
     memo: r.memo,
     firstDate: r.first_date,
+    secret: r.secret === true,
   };
 }
 
@@ -473,11 +474,23 @@ export async function rollOverTodos(today = todayKST()): Promise<void> {
   );
 }
 
-/** from~to(포함) 날짜의 할일 */
-export async function listTodos(from: string, to: string): Promise<WeddingTodo[]> {
+/** from~to(포함) 날짜의 할일 — viewerId가 볼 수 있는 것만(남의 비밀 할일은 빠진다). */
+export async function listTodos(from: string, to: string, viewerId: number): Promise<WeddingTodo[]> {
   await rollOverTodos();
-  const { rows } = await query<any>(`SELECT * FROM wedding_todos WHERE date >= $1 AND date <= $2 ORDER BY date, id`, [from, to]);
+  const { rows } = await query<any>(
+    `SELECT * FROM wedding_todos WHERE date >= $1 AND date <= $2 AND (NOT secret OR owner_id = $3) ORDER BY date, id`,
+    [from, to, viewerId],
+  );
   return rows.map(toTodo);
+}
+
+/** 남의 비밀 할일이면 true — 그 사람은 고치거나 지우거나 체크할 수 없다(존재도 모르게 404로). */
+export async function isHiddenTodo(id: number, viewerId: number): Promise<boolean> {
+  const { rows } = await query<{ hidden: boolean }>(
+    `SELECT (secret AND owner_id IS DISTINCT FROM $2) AS hidden FROM wedding_todos WHERE id = $1`,
+    [id, viewerId],
+  );
+  return rows[0]?.hidden === true;
 }
 
 /** 습관 전부 + from~to 사이의 체크 기록 */
@@ -512,8 +525,11 @@ export async function setHabitCheck(habitId: number, date: string, done: boolean
   }
 }
 
-export async function setTodoDone(id: number, done: boolean): Promise<boolean> {
-  const { rowCount } = await query(`UPDATE wedding_todos SET done = $2 WHERE id = $1`, [id, done]);
+export async function setTodoDone(id: number, done: boolean, viewerId: number): Promise<boolean> {
+  const { rowCount } = await query(
+    `UPDATE wedding_todos SET done = $2 WHERE id = $1 AND (NOT secret OR owner_id = $3)`,
+    [id, done, viewerId],
+  );
   return (rowCount ?? 0) > 0;
 }
 
