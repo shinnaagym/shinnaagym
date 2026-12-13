@@ -1,7 +1,7 @@
 import { randomBytes } from "crypto";
 import { query } from "./db";
 import { listCoaches, listCoachSessionsInRange } from "./schedule";
-import { addDaysToKey, koreaTodayKey, mondayOfWeek } from "./date";
+import { addDaysToKey, koreaTodayKey, mondayOfWeek, weekdayIndexMonFirst } from "./date";
 import { getDailyScheduleMemos } from "./daily-schedule-memos";
 import { parseDailyMemoItems } from "./daily-memo-checklist";
 
@@ -75,7 +75,13 @@ export async function getCoachWeekScheduleByName(
   const coach = coaches.find((c) => c.name.trim() === trimmed);
   if (!coach) return null;
 
-  const monday = addDaysToKey(mondayOfWeek(koreaTodayKey()), weekOffset * 7);
+  // 스튜디오는 일요일에 쉬므로, 일요일에는 "이번 주"를 방금 끝난 주가 아니라
+  // 바로 다음 날부터 시작하는 다음 주로 본다(mondayOfWeek는 표준 월~일
+  // 기준이라 일요일을 그 전 월요일이 속한 주의 마지막 날로 본다 — 위젯에는
+  // 맞지 않아 하루 앞당겨 계산한다).
+  const todayKey = koreaTodayKey();
+  const anchorKey = weekdayIndexMonFirst(todayKey) === 6 ? addDaysToKey(todayKey, 1) : todayKey;
+  const monday = addDaysToKey(mondayOfWeek(anchorKey), weekOffset * 7);
   const saturday = addDaysToKey(monday, 5);
   const dateKeys = Array.from({ length: 6 }, (_, i) => addDaysToKey(monday, i));
   const [sessions, dailyMemos] = await Promise.all([
