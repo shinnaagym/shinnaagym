@@ -11,9 +11,22 @@ export function scheduleWidgetScript(origin: string, token: string): string {
   const appBase = JSON.stringify(`${origin}/admin/schedule`);
   return `// 신나아짐 코치별 주간 스케줄 위젯 (Scriptable)
 // 위젯 편집 > Parameter에 코치 이름(예: 신종수)을 입력하세요.
+// 위젯을 여러 개 만들어 겹쳐 쌓으면(위젯 스택) 다른 주를 보여주는 위젯끼리
+// 좌우 스와이프로 넘길 수 있어요 — Parameter 끝에 "+1"(다음 주)이나
+// "-1"(지난 주)을 띄어쓰고 붙이면 됩니다. 예: "신종수 +1".
 const API_BASE = ${apiBase};
 const APP_BASE = ${appBase};
-const coachName = String(args.widgetParameter || "").trim();
+const rawParam = String(args.widgetParameter || "").trim();
+const paramMatch = rawParam.match(/^(.+?)\\s+([+-]\\d+)$/);
+const coachName = paramMatch ? paramMatch[1].trim() : rawParam;
+const weekOffsetParam = paramMatch ? parseInt(paramMatch[2], 10) : 0;
+
+function weekOffsetLabel(offset) {
+  if (offset === 0) return "";
+  if (offset === 1) return "다음주 ";
+  if (offset === -1) return "지난주 ";
+  return offset > 0 ? \`\${offset}주 뒤 \` : \`\${-offset}주 전 \`;
+}
 
 let data = null;
 let errorMsg = "";
@@ -21,7 +34,7 @@ if (!coachName) {
   errorMsg = "위젯 Parameter에 코치 이름을 입력해주세요";
 } else {
   try {
-    const req = new Request(\`\${API_BASE}&coach=\${encodeURIComponent(coachName)}\`);
+    const req = new Request(\`\${API_BASE}&coach=\${encodeURIComponent(coachName)}&weekOffset=\${weekOffsetParam}\`);
     req.timeoutInterval = 10;
     data = await req.loadJSON();
     if (data && data.error) errorMsg = data.error;
@@ -90,7 +103,7 @@ w.setPadding(10, 10, 8, 10);
 
 const head = w.addStack();
 head.centerAlignContent();
-const title = head.addText(data ? \`\${data.coachName} · \${data.weekLabel}\` : coachName || "코치 스케줄");
+const title = head.addText(data ? \`\${data.coachName} · \${weekOffsetLabel(data.weekOffset)}\${data.weekLabel}\` : coachName || "코치 스케줄");
 title.font = Font.boldRoundedSystemFont(family === "small" ? 10 : 12);
 title.textColor = coral;
 title.lineLimit = 1;
@@ -303,7 +316,7 @@ if (config.runsInWidget) {
   } else {
     const headRow = new UITableRow();
     headRow.isHeader = true;
-    const headCell = headRow.addText(\`\${data.coachName} · \${data.weekLabel}\`);
+    const headCell = headRow.addText(\`\${data.coachName} · \${weekOffsetLabel(data.weekOffset)}\${data.weekLabel}\`);
     headCell.titleColor = coral;
     table.addRow(headRow);
     for (const day of data.days) {
