@@ -134,7 +134,7 @@ const SEED_HOLIDAYS_2027: Array<[string, string]> = [
 // 무거운 CREATE/ALTER 블록 전체는 건너뛴다. 아래 마이그레이션 내용을 바꿀
 // 때는(컬럼/인덱스 추가 등) 반드시 이 숫자를 올려야 다음 콜드 스타트에서
 // 실제로 적용된다.
-const SCHEMA_VERSION = 69;
+const SCHEMA_VERSION = 70;
 
 function runFullMigration(): Promise<void> {
   return getPool()
@@ -1195,6 +1195,8 @@ function runFullMigration(): Promise<void> {
             ALTER TABLE wedding_members ADD COLUMN IF NOT EXISTS widget_token TEXT UNIQUE;
             -- 못 한 할일은 다음 날로 미뤄진다. first_date는 처음 정했던 날짜(미뤄진 적 없으면 NULL).
             ALTER TABLE wedding_todos ADD COLUMN IF NOT EXISTS first_date TEXT;
+            -- 비밀 할일: 만든 사람에게만 보인다(서프라이즈 준비용). 상대에게 알림도 안 간다.
+            ALTER TABLE wedding_todos ADD COLUMN IF NOT EXISTS secret BOOLEAN NOT NULL DEFAULT false;
             UPDATE wedding_fixed_costs
               SET start_month = to_char(created_at AT TIME ZONE 'Asia/Seoul', 'YYYY-MM')
               WHERE start_month IS NULL;

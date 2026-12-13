@@ -208,6 +208,8 @@ export interface WeddingTodo {
   memo: string;
   /** 처음 정했던 날짜 — 못 해서 오늘로 미뤄진 할일만 값이 있다 */
   firstDate: string | null;
+  /** 비밀 할일: 만든 사람(ownerId)에게만 보인다 */
+  secret: boolean;
 }
 
 /** 습관: weekdays에 든 요일(0=일 … 6=토)마다 반복. 체크 기록은 날짜 목록. */

@@ -37,7 +37,8 @@ function owner(v: unknown, memberIds: number[]): number | null | undefined {
 
 interface ResourceDef {
   table: string;
-  sanitize(body: Body, memberIds: number[]): Result;
+  /** meId: 저장하는 사람(비밀 할일처럼 본인 것으로 고정해야 할 때 쓴다). */
+  sanitize(body: Body, memberIds: number[], meId?: number): Result;
 }
 
 export const RESOURCES: Record<string, ResourceDef> = {
@@ -261,10 +262,12 @@ Object.assign(RESOURCES, {
 Object.assign(RESOURCES, {
   todos: {
     table: "wedding_todos",
-    sanitize(b, ids) {
+    sanitize(b, ids, meId) {
       const title = text(b.title, 100);
       if (!title) return { ok: false, error: "할일을 입력해주세요." };
-      const ownerId = owner(b.ownerId, ids);
+      // 비밀 할일은 항상 만든 사람 본인 것(상대·우리 할일로는 숨길 수 없다).
+      const secret = b.secret === true && meId !== undefined;
+      const ownerId = secret ? meId : owner(b.ownerId, ids);
       if (ownerId === undefined) return { ok: false, error: "대상을 다시 선택해주세요." };
       if (!isDateKey(b.date)) return { ok: false, error: "날짜를 확인해주세요." };
       return {
@@ -278,6 +281,7 @@ Object.assign(RESOURCES, {
           memo: text(b.memo, 1000),
           // 미뤄진 할일을 고쳐도 '언제부터 미뤘는지'는 남긴다(날짜를 그 이전으로 바꾸면 지움).
           first_date: isDateKey(b.firstDate) && b.firstDate < b.date ? b.firstDate : null,
+          secret,
         },
       };
     },
