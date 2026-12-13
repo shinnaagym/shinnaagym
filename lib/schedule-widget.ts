@@ -56,19 +56,26 @@ export interface CoachWeekScheduleDay {
 export interface CoachWeekSchedule {
   coachName: string;
   weekLabel: string;
+  weekOffset: number;
   days: CoachWeekScheduleDay[];
 }
 
-/** 코치 이름으로 이번 주(월~토, 스튜디오가 쉬는 일요일은 뺀다) PT 수업
-    일정을 모은다. 홈 화면 위젯이 읽어가는 용도라 코치를 못 찾으면 null. */
-export async function getCoachWeekScheduleByName(coachName: string): Promise<CoachWeekSchedule | null> {
+/** 코치 이름으로 한 주(월~토, 스튜디오가 쉬는 일요일은 뺀다) PT 수업
+    일정을 모은다. weekOffset은 이번 주 기준으로 몇 주 뒤/앞인지(0=이번 주,
+    1=다음 주, -1=지난 주) — 위젯을 여러 개 쌓아 좌우로 스와이프하면 서로
+    다른 주가 보이게 하는 용도. 홈 화면 위젯이 읽어가는 용도라 코치를 못
+    찾으면 null. */
+export async function getCoachWeekScheduleByName(
+  coachName: string,
+  weekOffset = 0,
+): Promise<CoachWeekSchedule | null> {
   const trimmed = coachName.trim();
   if (!trimmed) return null;
   const coaches = await listCoaches(true);
   const coach = coaches.find((c) => c.name.trim() === trimmed);
   if (!coach) return null;
 
-  const monday = mondayOfWeek(koreaTodayKey());
+  const monday = addDaysToKey(mondayOfWeek(koreaTodayKey()), weekOffset * 7);
   const saturday = addDaysToKey(monday, 5);
   const dateKeys = Array.from({ length: 6 }, (_, i) => addDaysToKey(monday, i));
   const [sessions, dailyMemos] = await Promise.all([
@@ -124,5 +131,5 @@ export async function getCoachWeekScheduleByName(coachName: string): Promise<Coa
   const [, mm2, dd2] = saturday.split("-");
   const weekLabel = `${Number(mm1)}.${Number(dd1)} - ${Number(mm2)}.${Number(dd2)}`;
 
-  return { coachName: coach.name, weekLabel, days };
+  return { coachName: coach.name, weekLabel, weekOffset, days };
 }
