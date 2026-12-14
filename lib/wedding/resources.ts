@@ -306,6 +306,32 @@ Object.assign(RESOURCES, {
   },
 } satisfies Record<string, ResourceDef>);
 
+Object.assign(RESOURCES, {
+  debts: {
+    table: "wedding_debts",
+    sanitize(b, ids) {
+      const title = text(b.title, 60);
+      if (!title) return { ok: false, error: "무슨 돈인지 이름을 적어주세요." };
+      const principal = amount(b.principal);
+      if (!principal) return { ok: false, error: "빌린 금액을 입력해주세요." };
+      const ownerId = owner(b.ownerId, ids);
+      if (ownerId === undefined) return { ok: false, error: "누가 갚는지 다시 선택해주세요." };
+      return { ok: true, values: { title, lender: text(b.lender, 30), owner_id: ownerId, principal, memo: text(b.memo, 500) } };
+    },
+  },
+  "debt-payments": {
+    table: "wedding_debt_payments",
+    sanitize(b) {
+      const debt = Number(b.debtId);
+      if (!Number.isInteger(debt) || debt <= 0) return { ok: false, error: "어떤 돈을 갚았는지 다시 선택해주세요." };
+      if (!isDateKey(b.paidOn)) return { ok: false, error: "날짜를 확인해주세요." };
+      const a = amount(b.amount);
+      if (!a) return { ok: false, error: "금액을 입력해주세요." };
+      return { ok: true, values: { debt_id: debt, paid_on: b.paidOn, amount: a, memo: text(b.memo, 300) } };
+    },
+  },
+} satisfies Record<string, ResourceDef>);
+
 export async function insertRow(table: string, values: Values): Promise<number> {
   const cols = Object.keys(values);
   const { rows } = await query<{ id: number }>(

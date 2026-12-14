@@ -136,6 +136,25 @@ export interface WeddingTripItem {
   checked: boolean;
 }
 
+export interface WeddingDebtPayment {
+  id: number;
+  debtId: number;
+  paidOn: string; // YYYY-MM-DD
+  amount: number;
+  memo: string;
+}
+
+/** 갚을 돈: 원금과 입금 기록(최근 것부터). */
+export interface WeddingDebt {
+  id: number;
+  title: string;
+  lender: string;
+  ownerId: number | null;
+  principal: number;
+  memo: string;
+  payments: WeddingDebtPayment[];
+}
+
 export interface WeddingInvite {
   token: string;
   memberName: string | null; // 있으면 그 사람의 로그인 링크, 없으면 새 가입 초대

@@ -20,6 +20,7 @@ import {
   type SavingRepeat,
   type WeddingSaving,
   type WeddingSettings,
+  type WeddingDebt,
   type WeddingTrip,
   type WeddingTripItem,
   type WeddingTripPlan,
@@ -577,6 +578,39 @@ export async function copyIncomesFromPrevMonth(prevMonth: string, month: string)
      SELECT member_id, $2, label, amount FROM wedding_incomes p
      WHERE p.month = $1 AND NOT EXISTS (SELECT 1 FROM wedding_incomes c WHERE c.month = $2)`,
     [prevMonth, month],
+  );
+  return rowCount ?? 0;
+}
+
+// ── 갚을 돈(상환) ──────────────────────────────────────────────────────────
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+export async function listDebts(): Promise<WeddingDebt[]> {
+  const [d, p] = await Promise.all([
+    query<any>(`SELECT * FROM wedding_debts ORDER BY id`),
+    query<any>(`SELECT * FROM wedding_debt_payments ORDER BY paid_on DESC, id DESC`),
+  ]);
+  return d.rows.map((r) => ({
+    id: r.id,
+    title: r.title,
+    lender: r.lender,
+    ownerId: r.owner_id,
+    principal: Number(r.principal),
+    memo: r.memo,
+    payments: p.rows
+      .filter((x) => x.debt_id === r.id)
+      .map((x) => ({ id: x.id, debtId: x.debt_id, paidOn: x.paid_on, amount: Number(x.amount), memo: x.memo })),
+  }));
+}
+/* eslint-enable @typescript-eslint/no-explicit-any */
+
+/** 같은 금액을 여러 날짜에 한 번에 입금 기록(지난 상환 채우기). 넣은 개수를 돌려준다. */
+export async function addDebtPayments(debtId: number, dates: string[], amount: number, memo: string): Promise<number> {
+  if (dates.length === 0) return 0;
+  const { rowCount } = await query(
+    `INSERT INTO wedding_debt_payments (debt_id, paid_on, amount, memo)
+     SELECT $1, d, $3, $4 FROM unnest($2::text[]) AS d WHERE EXISTS (SELECT 1 FROM wedding_debts WHERE id = $1)`,
+    [debtId, dates, amount, memo],
   );
   return rowCount ?? 0;
 }

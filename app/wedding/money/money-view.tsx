@@ -19,8 +19,10 @@ import {
   type WeddingIncome,
   type WeddingMember,
   type WeddingSaving,
+  type WeddingDebt,
 } from "@/lib/wedding/types";
 import { FlowDonut } from "../donut";
+import { DebtsTab } from "./debts-tab";
 import { YearSheet } from "./year-sheet";
 import {
   DeleteButton,
@@ -41,7 +43,7 @@ import {
   useMutate,
 } from "../ui";
 
-export type MoneyTab = "summary" | "expenses" | "fixed" | "savings" | "incomes";
+export type MoneyTab = "summary" | "expenses" | "fixed" | "savings" | "incomes" | "debts";
 
 const TAB_LABELS: Record<MoneyTab, string> = {
   summary: "요약",
@@ -49,6 +51,7 @@ const TAB_LABELS: Record<MoneyTab, string> = {
   fixed: "고정비",
   savings: "투자·적금",
   incomes: "수입",
+  debts: "상환",
 };
 
 interface Props {
@@ -62,6 +65,7 @@ interface Props {
   expenses: WeddingExpense[];
   savings: WeddingSaving[];
   savingsTotals: SavingsTotals;
+  debts: WeddingDebt[];
   dateAccount: DateAccount;
   summary: MonthSummary;
 }
@@ -228,6 +232,7 @@ export function MoneyView(props: Props) {
       </nav>
 
       <div className="px-5 pb-32 pt-4">
+        {tab === "debts" && <DebtsTab debts={props.debts} members={members} me={me} today={today} />}
         {tab === "summary" && (
           <div className="space-y-4">
             <div className="rounded-3xl bg-gradient-to-br from-[#ffb547] to-[#ff9f1c] p-5 text-white">
@@ -595,7 +600,7 @@ export function MoneyView(props: Props) {
         )}
       </div>
 
-      <Fab label="추가" onClick={openAdd} />
+      {tab !== "debts" && <Fab label="추가" onClick={openAdd} />}
 
       <Sheet open={!!expense} title={expense?.id ? "지출 수정하기" : "지출 기록하기"} onClose={() => setExpense(null)}>
         {expense && (

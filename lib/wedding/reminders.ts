@@ -159,6 +159,8 @@ export function activityMessage(
         body: `${String(v.date ?? "").slice(5).replace("-", "/")} ${v.title}`,
         url: "/wedding/calendar",
       };
+    case "debt-payments":
+      return { title: `💸 ${actor}님이 상환 입금을 기록했어요`, body: won(v.amount), url: "/wedding/money?tab=debts" };
     case "budget":
       return { title: `💍 ${actor}님이 결혼 준비 항목을 추가했어요`, body: String(v.item), url: "/wedding/budget" };
     default:

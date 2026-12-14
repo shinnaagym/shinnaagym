@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ddayLabel, expandEvents, nextYearlyOccurrence, savingDates } from "./dates.ts";
+import { ddayLabel, expandEvents, formatEok, monthlyDates, nextYearlyOccurrence, savingDates } from "./dates.ts";
 import type { WeddingEvent } from "./types.ts";
 
 const base: WeddingEvent = {
@@ -58,4 +58,20 @@ test("반복 투자·적금 회차 날짜", () => {
   // 반복 안 함
   assert.deepEqual(savingDates("2026-12-05", "none", "2026-12-01", "2026-12-31"), ["2026-12-05"]);
   assert.deepEqual(savingDates("2026-12-05", "none", "2027-01-01", "2027-01-31"), []);
+});
+
+test("formatEok: 억/만원 단위로 읽기 쉽게", () => {
+  assert.equal(formatEok(468000000), "4억 6,800만원");
+  assert.equal(formatEok(540000000), "5억 4,000만원");
+  assert.equal(formatEok(3000000), "300만원");
+  assert.equal(formatEok(300000000), "3억원");
+});
+
+test("monthlyDates: 매달 같은 날, 없는 날은 말일", () => {
+  const d = monthlyDates("2025-01", "2026-12", 1);
+  assert.equal(d.length, 24);
+  assert.equal(d[0], "2025-01-01");
+  assert.equal(d[23], "2026-12-01");
+  assert.deepEqual(monthlyDates("2025-01", "2025-03", 31), ["2025-01-31", "2025-02-28", "2025-03-31"]);
+  assert.deepEqual(monthlyDates("2025-03", "2025-01", 1), []);
 });
