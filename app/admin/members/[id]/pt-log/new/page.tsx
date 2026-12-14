@@ -15,8 +15,9 @@ import {
   listMembersWithProgress,
 } from "@/lib/schedule";
 import { getDailyScheduleMemos } from "@/lib/daily-schedule-memos";
-import { addDaysToKey, koreaTodayKey, mondayOfWeek } from "@/lib/date";
+import { addDaysToKey, koreaTodayKey, mondayOfWeek, toKoreaDateKey } from "@/lib/date";
 import { listPtLogsByMember } from "@/lib/pt-logs";
+import { computeMeasurementDue } from "@/lib/measurement-reminders";
 import { listAssessmentsByMember, pastPainTriggerNotes } from "@/lib/assessments";
 import { PtLogForm } from "../pt-log-form";
 import { ScheduleGrid } from "@/app/admin/schedule/schedule-grid";
@@ -96,6 +97,12 @@ export default async function NewPtLogPage({
   if (!member) {
     notFound();
   }
+
+  // 이 회원에게 측정(인바디/운동 기록) 알림이 설정돼 있고 오늘이 그 주기에
+  // 닿았으면, 폼 위에 큰 배너로 띄운다. 2:1 짝 회원의 알림은 다루지 않는다
+  // (짝 탭으로 전환했을 때 누구 알림인지 헷갈리는 걸 피하려고 원 회원만).
+  const measurementDue = await computeMeasurementDue(idNum, today, toKoreaDateKey(member.created_at));
+
   // 짝 회원 조회와 그 데이터 조회가 서로 의존하지 않아(duo_partner_id를 이미
   // 알고 있음), 한꺼번에 병렬로 날린다.
   const duoPartnerId = member.duo_partner_id;
@@ -154,6 +161,7 @@ export default async function NewPtLogPage({
             [idNum]: progress,
             ...(duoPartner && duoPartnerProgress ? { [duoPartner.id]: duoPartnerProgress } : {}),
           }}
+          measurementReminder={measurementDue}
         />
       </div>
       {memberCoach && (

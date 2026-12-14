@@ -8,6 +8,8 @@ import { listAssessmentsByMember, getPainTriggerEntries, pastPainTriggerNotes } 
 import { flaggedMovementSummaries } from "@/lib/assessment-movements";
 import { getIntakeQuestionnaireByMember } from "@/lib/intake";
 import { listGoalMemosByMember } from "@/lib/goal-memos";
+import { getMeasurementReminder } from "@/lib/measurement-reminders";
+import { MeasurementReminderSettings } from "../measurement-reminder-settings";
 import { AssessmentPainChart } from "../assessment/pain-chart";
 import { ExercisePerformanceChart } from "@/app/components/ExercisePerformanceChart";
 import { InbodyChart } from "@/app/components/InbodyChart";
@@ -64,14 +66,16 @@ export default async function PtLogHistoryPage({
   if (!Number.isInteger(idNum)) {
     notFound();
   }
-  const [member, ptLogs, personalExercises, assessments, intake, goalMemos] = await Promise.all([
-    getMemberById(idNum),
-    listPtLogsByMember(idNum),
-    listPersonalExercisesByMember(idNum),
-    listAssessmentsByMember(idNum),
-    getIntakeQuestionnaireByMember(idNum),
-    listGoalMemosByMember(idNum),
-  ]);
+  const [member, ptLogs, personalExercises, assessments, intake, goalMemos, measurementReminder] =
+    await Promise.all([
+      getMemberById(idNum),
+      listPtLogsByMember(idNum),
+      listPersonalExercisesByMember(idNum),
+      listAssessmentsByMember(idNum),
+      getIntakeQuestionnaireByMember(idNum),
+      listGoalMemosByMember(idNum),
+      getMeasurementReminder(idNum),
+    ]);
   if (!member) {
     notFound();
   }
@@ -212,6 +216,20 @@ export default async function PtLogHistoryPage({
           itemUrlBase="/api/admin/goal-memos"
         />
       </div>
+
+      <MeasurementReminderSettings
+        memberId={idNum}
+        initial={
+          measurementReminder
+            ? {
+                cadenceType: measurementReminder.cadence_type,
+                intervalCount: measurementReminder.interval_count,
+                message: measurementReminder.message,
+                lastMeasuredAt: measurementReminder.last_measured_at,
+              }
+            : null
+        }
+      />
 
       <ImprovementDirectionNote memberId={idNum} initialValue={member.improvement_direction} />
 

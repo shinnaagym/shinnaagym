@@ -223,6 +223,7 @@ export function PtLogForm({
   assessments = {},
   hasNextWeekSession = {},
   memberProgress = {},
+  measurementReminder = null,
 }: {
   memberId: number;
   memberName: string;
@@ -284,6 +285,10 @@ export function PtLogForm({
       "4 / 30"). 회원 개인 페이지(/my/[token])와 같은 기준(computeMemberProgress).
       kind가 "pt_log"일 때만 제목 옆에 보여준다. */
   memberProgress?: Record<number, MemberProgress>;
+  /** 이 회원(memberId, 짝 회원은 다루지 않음)에게 측정(인바디/운동 기록) 알림이
+      설정돼 있고 오늘이 그 주기에 닿았으면 전달된다. 새 PT 일지 작성 화면에만
+      큰 배너로 띄우고, "오늘 측정함" 체크박스로 저장 시 주기를 리셋한다. */
+  measurementReminder?: { isDue: boolean; message: string } | null;
 }) {
   const router = useRouter();
   const isEditing = ptLogId != null;
@@ -293,6 +298,9 @@ export function PtLogForm({
     activeMemberId === memberId ? memberName : (duoPartner?.name ?? memberName);
   const [logDate, setLogDate] = useState(() => initialData?.logDate ?? koreaTodayKey());
   const [memo, setMemo] = useState(() => initialData?.memo ?? "");
+  const [measuredToday, setMeasuredToday] = useState(false);
+  const showMeasurementBanner =
+    kind === "pt_log" && !isEditing && !authToken && activeMemberId === memberId && measurementReminder?.isDue;
   const [exercises, setExercises] = useState<ExerciseInput[]>(
     () => initialData?.exercises ?? [emptyExercise()],
   );
@@ -495,6 +503,7 @@ export function PtLogForm({
           ...(!isEditing && primaryPayload.performanceEntries.length > 0
             ? { performanceEntries: primaryPayload.performanceEntries }
             : {}),
+          ...(showMeasurementBanner ? { measuredToday } : {}),
           ...(!isEditing && partnerDraft && partnerPayload
             ? {
                 partnerOverride: {
@@ -600,6 +609,21 @@ export function PtLogForm({
           </div>
         )}
       </div>
+
+      {showMeasurementBanner && (
+        <div className="rounded-2xl border-2 border-coral bg-coral/10 px-5 py-4 mb-4">
+          <p className="font-display text-base text-coral mb-2">📏 측정할 때예요</p>
+          <p className="text-sm text-ink/80 whitespace-pre-wrap mb-3">{measurementReminder?.message}</p>
+          <label className="flex items-center gap-2 text-sm font-medium">
+            <input
+              type="checkbox"
+              checked={measuredToday}
+              onChange={(e) => setMeasuredToday(e.target.checked)}
+            />
+            오늘 측정함
+          </label>
+        </div>
+      )}
 
       <div className="rounded-2xl bg-white border border-line/60 shadow-sm px-5 py-5 mb-4 space-y-4">
         <div>

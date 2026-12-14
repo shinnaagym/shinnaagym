@@ -20,6 +20,13 @@ export function isMoreThanDaysAgo(isoTimestamp: string, days: number): boolean {
   return new Date(isoTimestamp).getTime() < Date.now() - days * 24 * 60 * 60 * 1000;
 }
 
+/** 임의의 타임스탬프(예: members.created_at)를 KST 기준 YYYY-MM-DD 키로
+    바꾼다. koreaTodayKey()는 "지금"만 다루므로, 과거 시각에는 이 함수를 쓴다. */
+export function toKoreaDateKey(isoTimestamp: string): string {
+  const kst = new Date(new Date(isoTimestamp).getTime() + 9 * 60 * 60 * 1000);
+  return dateKey(kst.getUTCFullYear(), kst.getUTCMonth() + 1, kst.getUTCDate());
+}
+
 /** Adds `days` calendar days to a YYYY-MM-DD key and returns a new key. */
 export function addDaysToKey(key: string, days: number): string {
   const [y, m, d] = key.split("-").map(Number);
@@ -74,6 +81,16 @@ export function addMonthsToKey(key: string, months: number): string {
   const newYear = Math.floor(total / 12);
   const newMonth = (total % 12) + 1;
   return `${newYear}-${pad(newMonth)}`;
+}
+
+/** Adds `months` calendar months to a full YYYY-MM-DD key. 날짜가 대상 달의
+    말일을 넘어가면(예: 1/31 + 1개월) JS Date의 기본 동작대로 다음 달로
+    자연스레 넘어간다(측정 알림처럼 대략의 주기만 맞으면 되는 용도라 굳이
+    말일로 고정하지 않는다). */
+export function addMonthsToDateKey(key: string, months: number): string {
+  const [y, m, d] = key.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1 + months, d));
+  return dateKey(dt.getUTCFullYear(), dt.getUTCMonth() + 1, dt.getUTCDate());
 }
 
 /** "YYYY-MM" 하나를 [해당 월 1일, 다음 달 1일) 범위로 바꾼다 — timestamptz 컬럼을
