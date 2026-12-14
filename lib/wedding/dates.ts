@@ -229,3 +229,27 @@ export function savingDates(
   }
   return out;
 }
+
+/** 큰 금액을 억·만 단위로: 468000000 → "4억 6,800만원", 3000000 → "300만원". */
+export function formatEok(n: number): string {
+  const v = Math.round(n);
+  const sign = v < 0 ? "-" : "";
+  const a = Math.abs(v);
+  const eok = Math.floor(a / 100_000_000);
+  const man = Math.floor((a % 100_000_000) / 10_000);
+  const won = a % 10_000;
+  const parts: string[] = [];
+  if (eok) parts.push(`${eok.toLocaleString("ko-KR")}억`);
+  if (man) parts.push(`${man.toLocaleString("ko-KR")}만`);
+  if (won || parts.length === 0) parts.push(won.toLocaleString("ko-KR"));
+  return `${sign}${parts.join(" ")}원`;
+}
+
+/** startMonth부터 endMonth까지(포함) 매달 day일(없으면 말일) 날짜 목록. */
+export function monthlyDates(startMonth: string, endMonth: string, day: number): string[] {
+  const out: string[] = [];
+  for (let m = startMonth; m <= endMonth && out.length < 600; m = addMonths(m, 1)) {
+    out.push(`${m}-${pad(Math.min(day, daysInMonth(m)))}`);
+  }
+  return out;
+}

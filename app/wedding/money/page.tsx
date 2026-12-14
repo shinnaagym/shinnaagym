@@ -3,6 +3,7 @@ import { isMonthKey, todayKST } from "@/lib/wedding/dates";
 import {
   listExpenses,
   listFixedCosts,
+  listDebts,
   listIncomes,
   listMembers,
   listSavings,
@@ -15,7 +16,7 @@ import { MoneyView, type MoneyTab } from "./money-view";
 
 export const dynamic = "force-dynamic";
 
-const TABS: MoneyTab[] = ["summary", "expenses", "fixed", "savings", "incomes"];
+const TABS: MoneyTab[] = ["summary", "expenses", "fixed", "savings", "incomes", "debts"];
 
 export default async function WeddingMoneyPage({
   searchParams,
@@ -27,13 +28,14 @@ export default async function WeddingMoneyPage({
   const sp = await searchParams;
   const month = isMonthKey(sp.m) ? sp.m : today.slice(0, 7);
   const tab = (TABS as string[]).includes(sp.tab ?? "") ? (sp.tab as MoneyTab) : "summary";
-  const [members, incomes, fixed, expenses, savings, totals] = await Promise.all([
+  const [members, incomes, fixed, expenses, savings, totals, debts] = await Promise.all([
     listMembers(),
     listIncomes(month),
     listFixedCosts(),
     listExpenses(month),
     listSavings(month),
     savingsTotals(month.slice(0, 4)),
+    tab === "debts" ? listDebts() : Promise.resolve([]),
   ]);
   // 데이트 통장 잔액은 처음 입금을 시작한 달부터 센다(그 전의 "우리" 지출은 통장과 무관).
   const depositStarts = fixed.filter((f) => isDateDeposit(f) && f.active && f.startMonth).map((f) => f.startMonth!);
@@ -54,6 +56,7 @@ export default async function WeddingMoneyPage({
         expenses={expenses}
         savings={savings}
         savingsTotals={totals}
+        debts={debts}
         dateAccount={dateAccountBalance(fixed, usOut, month, summary.shared)}
         summary={summary}
       />
