@@ -134,7 +134,7 @@ const SEED_HOLIDAYS_2027: Array<[string, string]> = [
 // 무거운 CREATE/ALTER 블록 전체는 건너뛴다. 아래 마이그레이션 내용을 바꿀
 // 때는(컬럼/인덱스 추가 등) 반드시 이 숫자를 올려야 다음 콜드 스타트에서
 // 실제로 적용된다.
-const SCHEMA_VERSION = 71;
+const SCHEMA_VERSION = 72;
 
 function runFullMigration(): Promise<void> {
   return getPool()
@@ -1293,10 +1293,9 @@ function runFullMigration(): Promise<void> {
             WHERE seed.amount IS NOT NULL AND seed.amount > 0
               AND NOT EXISTS (SELECT 1 FROM fixed_costs);
 
-            -- 회원별 "인바디/운동 기록 측정" 주기 알림 설정. 회원 하나당 설정이
-            -- 하나뿐이라(나아지는 방향 DP처럼) member_id를 그대로 기본키로 쓴다.
-            -- last_measured_at은 마지막으로 "오늘 측정함" 체크를 받은 PT 일지
-            -- 날짜 — 다음 주기 계산의 기준점이다(없으면 회원 등록일 기준).
+            -- 회원별 "인바디/운동 기록 측정" 주기 알림 설정. last_measured_at은
+            -- 마지막으로 "오늘 측정함" 체크를 받은 PT 일지 날짜 — 다음 주기
+            -- 계산의 기준점이다(없으면 회원 등록일 기준).
             CREATE TABLE IF NOT EXISTS member_measurement_reminders (
               member_id INTEGER PRIMARY KEY REFERENCES members(id) ON DELETE CASCADE,
               cadence_type TEXT NOT NULL CHECK (cadence_type IN ('session', 'week', 'month')),
@@ -1306,6 +1305,15 @@ function runFullMigration(): Promise<void> {
               created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
               updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
             );
+
+            -- 회원 하나당 측정 알림을 여러 개(예: 매주 운동기록 + 매달 인바디) 둘
+            -- 수 있도록 member_id 단일 기본키 대신 자체 id로 바꾼다. 기존에
+            -- 회원당 하나씩 있던 행은 그대로 첫 번째 알림이 된다.
+            ALTER TABLE member_measurement_reminders ADD COLUMN IF NOT EXISTS id SERIAL;
+            ALTER TABLE member_measurement_reminders DROP CONSTRAINT IF EXISTS member_measurement_reminders_pkey;
+            ALTER TABLE member_measurement_reminders ADD PRIMARY KEY (id);
+            CREATE INDEX IF NOT EXISTS idx_member_measurement_reminders_member
+              ON member_measurement_reminders(member_id);
             `,
           ),
           getPool().query(
@@ -1899,6 +1907,7 @@ export interface GoalMemoRow {
 export type MeasurementCadenceType = "session" | "week" | "month";
 
 export interface MeasurementReminderRow {
+  id: number;
   member_id: number;
   cadence_type: MeasurementCadenceType;
   interval_count: number;
