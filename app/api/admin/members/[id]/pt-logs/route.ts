@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { isAdminAuthed } from "@/lib/auth";
 import { getMemberById } from "@/lib/schedule";
 import { createPtLog, listPtLogsByMember } from "@/lib/pt-logs";
+import { markMeasured } from "@/lib/measurement-reminders";
 import { parseExercises, parseInbody, parsePerformanceEntries, parseScale } from "@/lib/pt-log-validation";
 import { createAssessment } from "@/lib/assessments";
 import { recordUndo, type UndoOp } from "@/lib/undo";
@@ -53,6 +54,7 @@ export async function POST(
   // 동기화를 여기 한 곳에서만 처리하려고 같은 요청에 실어 받는다.
   const performanceEntries = parsePerformanceEntries(body?.performanceEntries);
   const inbody = parseInbody(body?.inbody);
+  const measuredToday = body?.measuredToday === true;
   // 2:1 짝 탭을 열어 독립적으로 고쳐뒀다면, 폼이 짝의 초안을 여기 실어 보낸다
   // — 있으면 짝의 PT 일지는 이 값으로 만들고, 없으면 아래에서 예전처럼 원본을
   // 그대로 복사한다.
@@ -136,6 +138,13 @@ export async function POST(
   }
 
   await recordUndo(`${member.name} PT 일지 작성`, ops);
+
+  // "오늘 측정함"을 체크했으면 측정 알림의 다음 주기 기준점을 이 날짜로
+  // 옮긴다. 실행취소 대상에는 안 넣는다 — PT 일지 작성을 취소해도 "마지막
+  // 측정일"까지 되돌릴 만큼 중요한 상태는 아니라서다.
+  if (measuredToday) {
+    await markMeasured(idNum, logDate);
+  }
 
   return NextResponse.json({ ptLog }, { status: 201 });
 }
