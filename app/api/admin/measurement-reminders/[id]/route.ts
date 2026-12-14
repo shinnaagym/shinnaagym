@@ -2,31 +2,15 @@ import { NextRequest, NextResponse } from "next/server";
 import { isAdminAuthed } from "@/lib/auth";
 import {
   deleteMeasurementReminder,
-  getMeasurementReminder,
-  upsertMeasurementReminder,
+  getMeasurementReminderById,
+  updateMeasurementReminder,
 } from "@/lib/measurement-reminders";
-import { recordUndo, type UndoOp } from "@/lib/undo";
+import { recordUndo } from "@/lib/undo";
 import type { MeasurementCadenceType } from "@/lib/db";
 
 const VALID_CADENCE_TYPES: MeasurementCadenceType[] = ["session", "week", "month"];
 
-export async function GET(
-  _req: NextRequest,
-  { params }: { params: Promise<{ id: string }> },
-) {
-  if (!(await isAdminAuthed())) {
-    return NextResponse.json({ error: "인증이 필요합니다." }, { status: 401 });
-  }
-  const { id } = await params;
-  const idNum = Number(id);
-  if (!Number.isInteger(idNum)) {
-    return NextResponse.json({ error: "잘못된 요청입니다." }, { status: 400 });
-  }
-  const reminder = await getMeasurementReminder(idNum);
-  return NextResponse.json({ reminder });
-}
-
-export async function PUT(
+export async function PATCH(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
@@ -55,23 +39,23 @@ export async function PUT(
     return NextResponse.json({ error: "주기·문구를 모두 입력해주세요." }, { status: 400 });
   }
 
-  const before = await getMeasurementReminder(idNum);
-  const reminder = await upsertMeasurementReminder(idNum, { cadenceType, intervalCount, message });
-
-  const undoOp: UndoOp = before
-    ? {
-        op: "update",
-        table: "member_measurement_reminders",
-        id: idNum,
-        idColumn: "member_id",
-        data: {
-          cadence_type: before.cadence_type,
-          interval_count: before.interval_count,
-          message: before.message,
-        },
-      }
-    : { op: "delete", table: "member_measurement_reminders", id: idNum, idColumn: "member_id" };
-  await recordUndo("측정 알림 설정 저장", [undoOp]);
+  const before = await getMeasurementReminderById(idNum);
+  if (!before) {
+    return NextResponse.json({ error: "알림을 찾을 수 없습니다." }, { status: 404 });
+  }
+  const reminder = await updateMeasurementReminder(idNum, { cadenceType, intervalCount, message });
+  await recordUndo("측정 알림 수정", [
+    {
+      op: "update",
+      table: "member_measurement_reminders",
+      id: idNum,
+      data: {
+        cadence_type: before.cadence_type,
+        interval_count: before.interval_count,
+        message: before.message,
+      },
+    },
+  ]);
 
   return NextResponse.json({ reminder });
 }
@@ -89,14 +73,11 @@ export async function DELETE(
     return NextResponse.json({ error: "잘못된 요청입니다." }, { status: 400 });
   }
   const deleted = await deleteMeasurementReminder(idNum);
-  if (deleted) {
-    await recordUndo("측정 알림 설정 삭제", [
-      {
-        op: "insert",
-        table: "member_measurement_reminders",
-        data: deleted,
-      },
-    ]);
+  if (!deleted) {
+    return NextResponse.json({ error: "알림을 찾을 수 없습니다." }, { status: 404 });
   }
+  await recordUndo("측정 알림 삭제", [
+    { op: "insert", table: "member_measurement_reminders", data: deleted },
+  ]);
   return NextResponse.json({ ok: true });
 }

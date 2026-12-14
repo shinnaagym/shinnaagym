@@ -223,7 +223,7 @@ export function PtLogForm({
   assessments = {},
   hasNextWeekSession = {},
   memberProgress = {},
-  measurementReminder = null,
+  measurementReminders = [],
 }: {
   memberId: number;
   memberName: string;
@@ -285,10 +285,11 @@ export function PtLogForm({
       "4 / 30"). 회원 개인 페이지(/my/[token])와 같은 기준(computeMemberProgress).
       kind가 "pt_log"일 때만 제목 옆에 보여준다. */
   memberProgress?: Record<number, MemberProgress>;
-  /** 이 회원(memberId, 짝 회원은 다루지 않음)에게 측정(인바디/운동 기록) 알림이
-      설정돼 있고 오늘이 그 주기에 닿았으면 전달된다. 새 PT 일지 작성 화면에만
-      큰 배너로 띄우고, "오늘 측정함" 체크박스로 저장 시 주기를 리셋한다. */
-  measurementReminder?: { isDue: boolean; message: string } | null;
+  /** 이 회원(memberId, 짝 회원은 다루지 않음)에게 설정된 측정(인바디/운동 기록)
+      알림 중 오늘이 그 주기에 닿은 것들 — 회원 하나당 여러 개일 수 있다. 새 PT
+      일지 작성 화면에만 각각 큰 배너로 띄우고, "오늘 측정함" 체크박스로 저장
+      시 그 알림만 주기를 리셋한다. */
+  measurementReminders?: { id: number; message: string }[];
 }) {
   const router = useRouter();
   const isEditing = ptLogId != null;
@@ -298,9 +299,17 @@ export function PtLogForm({
     activeMemberId === memberId ? memberName : (duoPartner?.name ?? memberName);
   const [logDate, setLogDate] = useState(() => initialData?.logDate ?? koreaTodayKey());
   const [memo, setMemo] = useState(() => initialData?.memo ?? "");
-  const [measuredToday, setMeasuredToday] = useState(false);
+  const [measuredReminderIds, setMeasuredReminderIds] = useState<Set<number>>(new Set());
   const showMeasurementBanner =
-    kind === "pt_log" && !isEditing && !authToken && activeMemberId === memberId && measurementReminder?.isDue;
+    kind === "pt_log" && !isEditing && !authToken && activeMemberId === memberId && measurementReminders.length > 0;
+  function toggleMeasuredReminder(id: number, checked: boolean) {
+    setMeasuredReminderIds((prev) => {
+      const next = new Set(prev);
+      if (checked) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  }
   const [exercises, setExercises] = useState<ExerciseInput[]>(
     () => initialData?.exercises ?? [emptyExercise()],
   );
@@ -503,7 +512,7 @@ export function PtLogForm({
           ...(!isEditing && primaryPayload.performanceEntries.length > 0
             ? { performanceEntries: primaryPayload.performanceEntries }
             : {}),
-          ...(showMeasurementBanner ? { measuredToday } : {}),
+          ...(showMeasurementBanner ? { measuredReminderIds: Array.from(measuredReminderIds) } : {}),
           ...(!isEditing && partnerDraft && partnerPayload
             ? {
                 partnerOverride: {
@@ -611,17 +620,21 @@ export function PtLogForm({
       </div>
 
       {showMeasurementBanner && (
-        <div className="rounded-2xl border-2 border-coral bg-coral/10 px-5 py-4 mb-4">
-          <p className="font-display text-base text-coral mb-2">📏 측정할 때예요</p>
-          <p className="text-sm text-ink/80 whitespace-pre-wrap mb-3">{measurementReminder?.message}</p>
-          <label className="flex items-center gap-2 text-sm font-medium">
-            <input
-              type="checkbox"
-              checked={measuredToday}
-              onChange={(e) => setMeasuredToday(e.target.checked)}
-            />
-            오늘 측정함
-          </label>
+        <div className="rounded-2xl border-2 border-coral bg-coral/10 px-5 py-4 mb-4 space-y-3">
+          <p className="font-display text-base text-coral">📏 측정할 때예요</p>
+          {measurementReminders.map((reminder) => (
+            <div key={reminder.id} className="border-t border-coral/20 pt-3 first:border-t-0 first:pt-0">
+              <p className="text-sm text-ink/80 whitespace-pre-wrap mb-2">{reminder.message}</p>
+              <label className="flex items-center gap-2 text-sm font-medium">
+                <input
+                  type="checkbox"
+                  checked={measuredReminderIds.has(reminder.id)}
+                  onChange={(e) => toggleMeasuredReminder(reminder.id, e.target.checked)}
+                />
+                오늘 측정함
+              </label>
+            </div>
+          ))}
         </div>
       )}
 
