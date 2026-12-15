@@ -154,6 +154,10 @@ export default async function NewPtLogPage({
             [idNum]: ptLogs,
             ...(duoPartner ? { [duoPartner.id]: duoPartnerPtLogs } : {}),
           }}
+          consultationNotes={{
+            [idNum]: member.consultation_note,
+            ...(duoPartner ? { [duoPartner.id]: duoPartner.consultation_note } : {}),
+          }}
           assessments={{
             [idNum]: assessments,
             ...(duoPartner ? { [duoPartner.id]: duoPartnerAssessments } : {}),
