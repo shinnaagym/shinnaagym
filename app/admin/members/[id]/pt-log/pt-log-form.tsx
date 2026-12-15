@@ -15,6 +15,7 @@ import { pastExerciseGroupKey, type PastCircuitEntry } from "./past-exercise-nam
 import { PainTriggerSection } from "./pain-trigger-section";
 import { AssessmentPainChart } from "../assessment/pain-chart";
 import { PtLogDisclosureCard } from "@/app/components/PtLogDisclosureCard";
+import { ConsultationNote } from "../assessment/consultation-note";
 import { ExercisePerformanceChart } from "@/app/components/ExercisePerformanceChart";
 import { useDraftAutosave, usePendingDraft, clearDraft } from "@/lib/use-draft-autosave";
 import { DraftRestoreBanner } from "@/app/components/DraftRestoreBanner";
@@ -220,6 +221,7 @@ export function PtLogForm({
   duoPartner = null,
   painTriggerPastNotes = {},
   pastPtLogs = {},
+  consultationNotes = {},
   assessments = {},
   hasNextWeekSession = {},
   memberProgress = {},
@@ -274,6 +276,10 @@ export function PtLogForm({
       접힌 채로 보여주고, 펼쳤을 때만 내역을 렌더링한다. kind가 "pt_log"일 때만
       보여준다. */
   pastPtLogs?: Record<number, PtLogRow[]>;
+  /** 회원 id -> 그 회원의 상담 내용. "상담 내용" 섹션에서 기본적으로 접힌 채로
+      보여주고, 펼쳤을 때만 내용을 보여준다(회원 상세 화면에서는 항상 펼쳐진
+      채로 보이는 같은 컴포넌트를 재사용한다). kind가 "pt_log"일 때만 보여준다. */
+  consultationNotes?: Record<number, string>;
   /** 회원 id -> 그 회원의 평가 기록. "운동 수행능력 그래프"에서 기본적으로 접힌
       채로 보여주고, 펼쳤을 때만 그래프를 그린다. kind가 "pt_log"일 때만 보여준다. */
   assessments?: Record<number, AssessmentRow[]>;
@@ -676,6 +682,15 @@ export function PtLogForm({
           key={`disclosure-${activeMemberId}`}
           title={`🏋️ ${activeMemberName}님의 이전 PT 일지`}
           ptLogs={pastPtLogs[activeMemberId] ?? []}
+        />
+      )}
+
+      {kind === "pt_log" && (
+        <ConsultationNote
+          key={`consultation-${activeMemberId}`}
+          memberId={activeMemberId}
+          initialValue={consultationNotes[activeMemberId] ?? ""}
+          collapsible
         />
       )}
 

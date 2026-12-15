@@ -129,6 +129,7 @@ export default async function EditPtLogPage({
           pastCircuitEntries={pastCircuitEntries(ptLogs.filter((l) => l.id !== logIdNum))}
           painTriggerPastNotes={{ [idNum]: pastPainTriggerNotes(assessments) }}
           pastPtLogs={{ [idNum]: ptLogs.filter((l) => l.id !== logIdNum) }}
+          consultationNotes={{ [idNum]: member.consultation_note }}
           assessments={{ [idNum]: assessments }}
           hasNextWeekSession={{ [idNum]: hasNextWeekSession }}
           memberProgress={{ [idNum]: progress }}
