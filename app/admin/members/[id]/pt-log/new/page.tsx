@@ -19,6 +19,7 @@ import { addDaysToKey, koreaTodayKey, mondayOfWeek, toKoreaDateKey } from "@/lib
 import { listPtLogsByMember } from "@/lib/pt-logs";
 import { computeDueMeasurementReminders } from "@/lib/measurement-reminders";
 import { listAssessmentsByMember, pastPainTriggerNotes } from "@/lib/assessments";
+import { getIntakeQuestionnaireByMember } from "@/lib/intake";
 import { PtLogForm } from "../pt-log-form";
 import { ScheduleGrid } from "@/app/admin/schedule/schedule-grid";
 import {
@@ -78,6 +79,7 @@ export default async function NewPtLogPage({
     dutyOverrides,
     coachWorkingHours,
     coachLeaves,
+    intake,
   ] = await Promise.all([
     getMemberById(idNum),
     listPtLogsByMember(idNum),
@@ -93,6 +95,7 @@ export default async function NewPtLogPage({
     getDutyOverridesForDates(dateKeys),
     getCoachWorkingHours(),
     getCoachLeavesForDates(dateKeys),
+    getIntakeQuestionnaireByMember(idNum),
   ]);
   if (!member) {
     notFound();
@@ -111,7 +114,14 @@ export default async function NewPtLogPage({
   // 짝 회원 조회와 그 데이터 조회가 서로 의존하지 않아(duo_partner_id를 이미
   // 알고 있음), 한꺼번에 병렬로 날린다.
   const duoPartnerId = member.duo_partner_id;
-  const [duoPartner, duoPartnerAssessments, duoPartnerPtLogs, duoPartnerHasNextWeekSession, duoPartnerProgress] =
+  const [
+    duoPartner,
+    duoPartnerAssessments,
+    duoPartnerPtLogs,
+    duoPartnerHasNextWeekSession,
+    duoPartnerProgress,
+    duoPartnerIntake,
+  ] =
     duoPartnerId != null
       ? await Promise.all([
           getMemberById(duoPartnerId),
@@ -119,8 +129,15 @@ export default async function NewPtLogPage({
           listPtLogsByMember(duoPartnerId),
           hasSessionInRange(duoPartnerId, nextWeekMonday, nextWeekSunday),
           computeMemberProgress(duoPartnerId),
+          getIntakeQuestionnaireByMember(duoPartnerId),
         ])
-      : [null, [], [], false, null];
+      : [null, [], [], false, null, null];
+
+  // 아직 상담 내용(consultation_note)을 따로 적어둔 적 없으면, 문진표에
+  // 적었던 상담 내용(pain_moi)을 그대로 초기값으로 보여준다 — 코치가 문진
+  // 내용을 다시 옮겨 적을 필요 없게.
+  const consultationNoteFor = (noteFromMember: string, intakePainMoi: string | undefined) =>
+    noteFromMember || intakePainMoi || "";
 
   // PT 일지를 쓰면서 그 회원을 담당하는 코치의 이번 주 스케줄을, 스케줄
   // 화면과 똑같은(수정도 가능한) 그리드로 폼 맨 아래에 보여준다. 담당 코치가
@@ -155,8 +172,10 @@ export default async function NewPtLogPage({
             ...(duoPartner ? { [duoPartner.id]: duoPartnerPtLogs } : {}),
           }}
           consultationNotes={{
-            [idNum]: member.consultation_note,
-            ...(duoPartner ? { [duoPartner.id]: duoPartner.consultation_note } : {}),
+            [idNum]: consultationNoteFor(member.consultation_note, intake?.pain_moi),
+            ...(duoPartner
+              ? { [duoPartner.id]: consultationNoteFor(duoPartner.consultation_note, duoPartnerIntake?.pain_moi) }
+              : {}),
           }}
           assessments={{
             [idNum]: assessments,
