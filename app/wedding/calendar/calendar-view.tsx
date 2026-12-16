@@ -14,6 +14,7 @@ import {
 } from "@/lib/wedding/dates";
 import { habitActiveOn, habitStreak } from "@/lib/wedding/habits";
 import { calendarMarks } from "@/lib/wedding/marks";
+import { MonthWheelSheet } from "../month-wheel";
 import {
   EVENT_COLORS,
   REPEAT_LABELS,
@@ -113,6 +114,7 @@ export function CalendarView({
   const isTodoDone = (t: WeddingTodo) => todoDone[t.id] ?? t.done;
   const isHabitDone = (h: WeddingHabit, k: string) => habitDone[`${h.id}:${k}`] ?? h.checks.includes(k);
 
+  const [picker, setPicker] = useState(false);
   const q = (m: string, extra = "") => `/wedding/calendar?m=${m}${mode === "calendar" ? "" : `&v=${mode}`}${extra}`;
   function setMode(v: CalendarMode) {
     setModeState(v);
@@ -325,13 +327,31 @@ export function CalendarView({
 
   return (
     <>
+      <MonthWheelSheet
+        open={picker}
+        month={month}
+        today={today}
+        onClose={() => setPicker(false)}
+        onPick={(m) => {
+          setPicker(false);
+          if (m !== month) router.push(q(m), { scroll: false });
+        }}
+      />
       <header className="flex items-center justify-between px-5 pb-2 pt-7">
         <div className="flex items-center gap-1">
           <Link href={q(addMonths(month, -1))} className="px-2 text-2xl text-[#bbb]" aria-label="이전 달">
             ‹
           </Link>
-          <h1 className="text-[24px] font-bold tracking-tight">
-            {Number(month.slice(0, 4))}년 {Number(month.slice(5))}월
+          <h1>
+            <button
+              type="button"
+              onClick={() => setPicker(true)}
+              className="flex items-center gap-1 text-[24px] font-bold tracking-tight"
+              aria-label="년·월 선택"
+            >
+              {Number(month.slice(0, 4))}년 {Number(month.slice(5))}월
+              <span className="text-[14px] text-[#bbb]">▾</span>
+            </button>
           </h1>
           <Link href={q(addMonths(month, 1))} className="px-2 text-2xl text-[#bbb]" aria-label="다음 달">
             ›
