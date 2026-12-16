@@ -18,6 +18,7 @@ import { getDailyScheduleMemos } from "@/lib/daily-schedule-memos";
 import { addDaysToKey, koreaTodayKey, mondayOfWeek } from "@/lib/date";
 import { getPtLogById, listPtLogsByMember } from "@/lib/pt-logs";
 import { listAssessmentsByMember, pastPainTriggerNotes } from "@/lib/assessments";
+import { getIntakeQuestionnaireByMember } from "@/lib/intake";
 import { PtLogForm } from "../../pt-log-form";
 import { ScheduleGrid } from "@/app/admin/schedule/schedule-grid";
 import {
@@ -79,6 +80,7 @@ export default async function EditPtLogPage({
     dutyOverrides,
     coachWorkingHours,
     coachLeaves,
+    intake,
   ] = await Promise.all([
     getMemberById(idNum),
     getPtLogById(logIdNum),
@@ -95,6 +97,7 @@ export default async function EditPtLogPage({
     getDutyOverridesForDates(dateKeys),
     getCoachWorkingHours(),
     getCoachLeavesForDates(dateKeys),
+    getIntakeQuestionnaireByMember(idNum),
   ]);
   if (!member) {
     notFound();
@@ -129,7 +132,9 @@ export default async function EditPtLogPage({
           pastCircuitEntries={pastCircuitEntries(ptLogs.filter((l) => l.id !== logIdNum))}
           painTriggerPastNotes={{ [idNum]: pastPainTriggerNotes(assessments) }}
           pastPtLogs={{ [idNum]: ptLogs.filter((l) => l.id !== logIdNum) }}
-          consultationNotes={{ [idNum]: member.consultation_note }}
+          consultationNotes={{
+            [idNum]: member.consultation_note || intake?.pain_moi || "",
+          }}
           assessments={{ [idNum]: assessments }}
           hasNextWeekSession={{ [idNum]: hasNextWeekSession }}
           memberProgress={{ [idNum]: progress }}
