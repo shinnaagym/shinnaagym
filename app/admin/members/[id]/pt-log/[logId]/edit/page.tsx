@@ -19,6 +19,7 @@ import { addDaysToKey, koreaTodayKey, mondayOfWeek } from "@/lib/date";
 import { getPtLogById, listPtLogsByMember } from "@/lib/pt-logs";
 import { listAssessmentsByMember, pastPainTriggerNotes } from "@/lib/assessments";
 import { getIntakeQuestionnaireByMember } from "@/lib/intake";
+import { buildIntakeAssessmentSummary } from "@/lib/rehab-summary";
 import { PtLogForm } from "../../pt-log-form";
 import { ScheduleGrid } from "@/app/admin/schedule/schedule-grid";
 import {
@@ -133,7 +134,10 @@ export default async function EditPtLogPage({
           painTriggerPastNotes={{ [idNum]: pastPainTriggerNotes(assessments) }}
           pastPtLogs={{ [idNum]: ptLogs.filter((l) => l.id !== logIdNum) }}
           consultationNotes={{
-            [idNum]: member.consultation_note || intake?.pain_moi || "",
+            [idNum]:
+              member.consultation_note ||
+              buildIntakeAssessmentSummary({ intake, assessments }) ||
+              "",
           }}
           assessments={{ [idNum]: assessments }}
           hasNextWeekSession={{ [idNum]: hasNextWeekSession }}

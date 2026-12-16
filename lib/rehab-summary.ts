@@ -262,6 +262,33 @@ const FRAMEWORK = `[참고: 10단계 재활 프로토콜]
 const REQUEST = `[요청]
 위 데이터를 바탕으로 (1) 재활 부위와 현재 단계(1~10)를 근거와 함께 추정하고, (2) 그 단계에 맞으면서 다음 단계 기준을 통과하도록 돕는 운동을 다양하게 추천해 주세요. 운동마다 이 회원에게 필요한 이유, 방법, 세트·반복, 큐잉, 더 쉬운/어려운 버전을 적고, (3) 지금 피해야 할 동작과 (4) 다음 단계로 넘어갔는지 확인할 방법도 알려 주세요. 데이터만으로 판단하기 어려운 부분은 추가로 확인할 항목으로 적어 주세요. 야간통·저림·원인 모를 부종 같은 위험 신호가 보이면 의료진 확인을 먼저 권해 주세요.`;
 
+/** PT 일지의 '상담 내용' 초기값으로 쓰는, 초진 문진·평가만 간추린 요약문.
+    상담 기록·PT 일지·AI 프롬프트(10단계 프로토콜 등)는 넣지 않는다 — 그건
+    코치가 직접 적는 자유 메모 자리이거나 PT 일지 화면에 이미 따로 보이므로. */
+export function buildIntakeAssessmentSummary(input: {
+  intake: IntakeQuestionnaireRow | null;
+  assessments: AssessmentRow[];
+}): string {
+  const out: string[] = [];
+  if (input.intake) {
+    const lines = intakeSection(input.intake);
+    if (lines.length) {
+      out.push(`■ 초진 문진 (${dateOf(input.intake.updated_at || input.intake.created_at)})`, ...lines);
+    }
+  }
+  const assessments = [...input.assessments]
+    .sort((a, b) => assessmentDate(b).localeCompare(assessmentDate(a)))
+    .slice(0, SUMMARY_LIMITS.assessments);
+  if (assessments.length) {
+    if (out.length) out.push("");
+    out.push(
+      `■ 평가 (최근 ${assessments.length}건${input.assessments.length > assessments.length ? ` / 전체 ${input.assessments.length}건` : ""}, 최신순)`,
+    );
+    for (const a of assessments) out.push(...assessmentSection(a));
+  }
+  return out.join("\n");
+}
+
 /** 붙여넣기용 회원 요약문을 만든다. 데이터가 없는 섹션은 생략한다. */
 export function buildRehabSummary(input: RehabSummaryInput): string {
   const out: string[] = [
