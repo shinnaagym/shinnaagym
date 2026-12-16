@@ -20,6 +20,7 @@ import { listPtLogsByMember } from "@/lib/pt-logs";
 import { computeDueMeasurementReminders } from "@/lib/measurement-reminders";
 import { listAssessmentsByMember, pastPainTriggerNotes } from "@/lib/assessments";
 import { getIntakeQuestionnaireByMember } from "@/lib/intake";
+import { buildIntakeAssessmentSummary } from "@/lib/rehab-summary";
 import { PtLogForm } from "../pt-log-form";
 import { ScheduleGrid } from "@/app/admin/schedule/schedule-grid";
 import {
@@ -133,11 +134,14 @@ export default async function NewPtLogPage({
         ])
       : [null, [], [], false, null, null];
 
-  // 아직 상담 내용(consultation_note)을 따로 적어둔 적 없으면, 문진표에
-  // 적었던 상담 내용(pain_moi)을 그대로 초기값으로 보여준다 — 코치가 문진
-  // 내용을 다시 옮겨 적을 필요 없게.
-  const consultationNoteFor = (noteFromMember: string, intakePainMoi: string | undefined) =>
-    noteFromMember || intakePainMoi || "";
+  // 아직 상담 내용(consultation_note)을 따로 적어둔 적 없으면, 초진 문진과
+  // 최근 평가를 종합해 정리한 요약을 그대로 초기값으로 보여준다 — 코치가
+  // 문진·평가 내용을 다시 옮겨 적을 필요 없게.
+  const consultationNoteFor = (
+    noteFromMember: string,
+    memberIntake: Awaited<ReturnType<typeof getIntakeQuestionnaireByMember>>,
+    memberAssessments: typeof assessments,
+  ) => noteFromMember || buildIntakeAssessmentSummary({ intake: memberIntake, assessments: memberAssessments }) || "";
 
   // PT 일지를 쓰면서 그 회원을 담당하는 코치의 이번 주 스케줄을, 스케줄
   // 화면과 똑같은(수정도 가능한) 그리드로 폼 맨 아래에 보여준다. 담당 코치가
@@ -172,9 +176,15 @@ export default async function NewPtLogPage({
             ...(duoPartner ? { [duoPartner.id]: duoPartnerPtLogs } : {}),
           }}
           consultationNotes={{
-            [idNum]: consultationNoteFor(member.consultation_note, intake?.pain_moi),
+            [idNum]: consultationNoteFor(member.consultation_note, intake, assessments),
             ...(duoPartner
-              ? { [duoPartner.id]: consultationNoteFor(duoPartner.consultation_note, duoPartnerIntake?.pain_moi) }
+              ? {
+                  [duoPartner.id]: consultationNoteFor(
+                    duoPartner.consultation_note,
+                    duoPartnerIntake,
+                    duoPartnerAssessments,
+                  ),
+                }
               : {}),
           }}
           assessments={{
