@@ -9,6 +9,7 @@ import { flaggedMovementSummaries } from "@/lib/assessment-movements";
 import { getIntakeQuestionnaireByMember } from "@/lib/intake";
 import { listGoalMemosByMember } from "@/lib/goal-memos";
 import { listMeasurementReminders } from "@/lib/measurement-reminders";
+import { buildIntakeAssessmentSummary } from "@/lib/rehab-summary";
 import { MeasurementReminderSettings } from "../measurement-reminder-settings";
 import { AssessmentPainChart } from "../assessment/pain-chart";
 import { ExercisePerformanceChart } from "@/app/components/ExercisePerformanceChart";
@@ -231,12 +232,13 @@ export default async function PtLogHistoryPage({
       <ImprovementDirectionNote memberId={idNum} initialValue={member.improvement_direction} />
 
       {/* 아직 이 화면에서 따로 저장한 적 없으면(consultation_note가 비어있으면),
-          초진 문진표의 "상담 내용 · 서술"(pain_moi)을 그대로 가져와 처음 보여준다.
-          한 번이라도 저장하면 그 뒤로는 독립된 값이라, 문진표를 나중에 고쳐도
+          초진 문진과 최근 평가 기록을 종합해 정리한 요약(PT 일지 화면의
+          상담 내용 배너와 같은 로직)을 그대로 가져와 처음 보여준다. 한 번이라도
+          저장하면 그 뒤로는 독립된 값이라, 문진표/평가지를 나중에 고쳐도
           여기엔 자동으로 반영되지 않는다. */}
       <ConsultationNote
         memberId={idNum}
-        initialValue={member.consultation_note || intake?.pain_moi || ""}
+        initialValue={member.consultation_note || buildIntakeAssessmentSummary({ intake, assessments }) || ""}
       />
 
       {/* 상담내용 바로 아래에, 그동안 작성한 평가지를 날짜별로 정리해 보여준다
