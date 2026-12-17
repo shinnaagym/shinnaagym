@@ -974,13 +974,16 @@ export async function getAllCoachScheduleStats(
     month_no_show_session: string;
     month_no_show_consultation: string;
   }>(
+    // 체험 수업도 코치가 실제로 진행한 수업이라 수업수(및 수업료)에 그대로
+    // 센다 — 패키지 회차 소진·재등록율 같은 "결제한 회원" 기준 집계와는 다른
+    // 질문(코치가 실제로 몇 타임을 뛰었는지)이라 entry_type에 'trial'을 같이 넣는다.
     `SELECT coach_id,
-       COUNT(*) FILTER (WHERE entry_type = 'session' AND pt_type = '1:1' AND status <> 'cancelled' AND LEFT(session_date, 7) = $1) as month_pt,
-       COUNT(*) FILTER (WHERE entry_type = 'session' AND pt_type = '2:1' AND status <> 'cancelled' AND LEFT(session_date, 7) = $1) as month_pair,
-       COUNT(*) FILTER (WHERE entry_type = 'session' AND pt_type = '1:1' AND status <> 'cancelled' AND session_date >= $2 AND session_date <= $3) as week_pt,
-       COUNT(*) FILTER (WHERE entry_type = 'session' AND pt_type = '2:1' AND status <> 'cancelled' AND session_date >= $2 AND session_date <= $3) as week_pair,
+       COUNT(*) FILTER (WHERE entry_type IN ('session', 'trial') AND pt_type = '1:1' AND status <> 'cancelled' AND LEFT(session_date, 7) = $1) as month_pt,
+       COUNT(*) FILTER (WHERE entry_type IN ('session', 'trial') AND pt_type = '2:1' AND status <> 'cancelled' AND LEFT(session_date, 7) = $1) as month_pair,
+       COUNT(*) FILTER (WHERE entry_type IN ('session', 'trial') AND pt_type = '1:1' AND status <> 'cancelled' AND session_date >= $2 AND session_date <= $3) as week_pt,
+       COUNT(*) FILTER (WHERE entry_type IN ('session', 'trial') AND pt_type = '2:1' AND status <> 'cancelled' AND session_date >= $2 AND session_date <= $3) as week_pair,
        COUNT(*) FILTER (WHERE entry_type = 'consultation' AND status NOT IN ('cancelled', 'no_show') AND LEFT(session_date, 7) = $1) as month_consultation,
-       COUNT(*) FILTER (WHERE entry_type = 'session' AND status = 'no_show' AND LEFT(session_date, 7) = $1) as month_no_show_session,
+       COUNT(*) FILTER (WHERE entry_type IN ('session', 'trial') AND status = 'no_show' AND LEFT(session_date, 7) = $1) as month_no_show_session,
        COUNT(*) FILTER (WHERE entry_type = 'consultation' AND status = 'no_show' AND LEFT(session_date, 7) = $1) as month_no_show_consultation
      FROM class_sessions
      GROUP BY coach_id`,
