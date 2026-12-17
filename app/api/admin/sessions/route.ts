@@ -9,6 +9,7 @@ import {
 import { isValidDateKey } from "@/lib/date";
 import { recordUndo } from "@/lib/undo";
 import { sendConsultationConfirmationSms } from "@/lib/consultation-confirmation";
+import { sendTrialConfirmationSms } from "@/lib/trial-confirmation";
 import type { PtType, SessionEntryType } from "@/lib/db";
 
 const VALID_ENTRY_TYPES: SessionEntryType[] = ["session", "consultation", "trial", "memo", "blocked"];
@@ -138,6 +139,17 @@ export async function POST(req: NextRequest) {
     // 경우와 마찬가지로 등록 즉시 안내 문자를 보낸다.
     if (entryType === "consultation" && member) {
       await sendConsultationConfirmationSms({
+        memberName: member.name,
+        phone: member.phone,
+        date,
+        hour,
+        minute,
+      });
+    }
+    // 체험도 상담과 마찬가지로 예약 즉시 전용 확인 문자를 보낸다(문구는
+    // 설정 화면의 "체험 등록 문자"에서 따로 고칠 수 있음).
+    if (entryType === "trial" && member) {
+      await sendTrialConfirmationSms({
         memberName: member.name,
         phone: member.phone,
         date,

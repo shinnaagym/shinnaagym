@@ -5,7 +5,11 @@
 // ./db를 import해서 서버 전용이라, 클라이언트 컴포넌트가 가져다 쓰면 빌드가
 // 깨진다 — lib/assessment-movements.ts·past-exercise-names.ts와 같은 이유).
 
-export type SmsTemplateKey = "session_reminder" | "consultation_reminder" | "consultation_confirmation";
+export type SmsTemplateKey =
+  | "session_reminder"
+  | "consultation_reminder"
+  | "consultation_confirmation"
+  | "trial_confirmation";
 
 export interface SmsTemplatePlaceholder {
   token: string;
@@ -94,6 +98,29 @@ export const SMS_TEMPLATE_DEFS: SmsTemplateDef[] = [
 상담은 약 30분~50분 동안 현재 몸 상태와 움직임을 확인하고, {이름}님께 맞는 운동 방향을 함께 정하는 시간이에요. 편한 운동복 준비해 주세요.
 
 상담 전날 안내 문자 다시 보내겠습니다.
+일정 변경이 필요하시면 이 번호로 편하게 연락 주세요!`,
+    sampleVars: { 이름: "홍길동", 월: "11", 일: "3", 요일: "화", 시간: "오후 2시" },
+  },
+  {
+    key: "trial_confirmation",
+    label: "체험 등록 문자",
+    description: "1회 체험 수업을 막 예약한 직후, 등록 확인 겸 바로 보내는 문자예요.",
+    placeholders: [
+      { token: "{이름}", description: "이름" },
+      { token: "{월}", description: "체험 월" },
+      { token: "{일}", description: "체험 일" },
+      { token: "{요일}", description: "체험 요일" },
+      { token: "{시간}", description: "체험 시각 (예: 오후 2시)" },
+    ],
+    defaultBody: `[신나아짐] {이름}님, 체험 수업 예약해 주셔서 감사합니다 😊
+예약 내용 확인 부탁드려요.
+
+📅 일시: {월}월 {일}일({요일}) {시간}
+📍 장소: 청주시 흥덕구 서현로 32 가경자이프라자 2층 신나아짐
+🚗 주차: 상가 내 지하주차장, 상가 옆 무료 공영주차장
+
+체험 수업은 약 50분~1시간 동안 진행되며, 편한 운동복과 운동화를 준비해 주세요.
+
 일정 변경이 필요하시면 이 번호로 편하게 연락 주세요!`,
     sampleVars: { 이름: "홍길동", 월: "11", 일: "3", 요일: "화", 시간: "오후 2시" },
   },
