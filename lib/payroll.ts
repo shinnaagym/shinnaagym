@@ -65,10 +65,12 @@ export async function getCoachSessionCountsForMonth(
   const [result, workingHoursByCoach, dutyOverridesByDate, allHolidays, leaveRows] =
     await Promise.all([
       query<{ pt_type: "1:1" | "2:1"; session_date: string; session_hour: number }>(
+        // 체험 수업도 코치가 실제로 진행한 수업이므로 수업료 계산에 그대로
+        // 포함한다(패키지 회차를 소진하지 않을 뿐, 급여 대상 수업인 건 같다).
         `SELECT pt_type, session_date, session_hour
          FROM class_sessions
          WHERE coach_id = $1
-           AND entry_type = 'session'
+           AND entry_type IN ('session', 'trial')
            AND status <> 'cancelled'
            AND LEFT(session_date, 7) = $2
            AND session_date <= $3`,
