@@ -264,6 +264,7 @@ async function fetchMonthData(
 const CATEGORY_LABELS: Record<SessionEntryType, string> = {
   session: "PT 수업",
   consultation: "상담",
+  trial: "체험",
   memo: "개인 일정",
   blocked: "수업 불가",
 };
@@ -278,6 +279,7 @@ const STATUS_STYLE: Record<SessionStatus, string> = {
 const MEMO_STYLE = "bg-violet-200 border-violet-500 text-violet-900";
 const MEMO_DONE_STYLE = "bg-violet-100 border-violet-400 text-violet-700 line-through";
 const CONSULT_STYLE = "bg-amber-200 border-amber-500 text-amber-900";
+const TRIAL_STYLE = "bg-emerald-200 border-emerald-500 text-emerald-900";
 const BLOCKED_STYLE = "bg-slate-300 border-slate-600 text-slate-900";
 
 const STATUS_LABEL: Record<SessionStatus, string> = {
@@ -294,6 +296,7 @@ function entryStyle(session: SessionWithMember): string {
   if (session.entry_type === "blocked") return BLOCKED_STYLE;
   if (session.status === "cancelled") return STATUS_STYLE.cancelled;
   if (session.entry_type === "consultation") return CONSULT_STYLE;
+  if (session.entry_type === "trial") return TRIAL_STYLE;
   return STATUS_STYLE[session.status];
 }
 
@@ -301,6 +304,8 @@ function entryIcon(session: SessionWithMember): string {
   switch (session.entry_type) {
     case "consultation":
       return "💬 ";
+    case "trial":
+      return "🎫 ";
     case "memo":
       return "📝 ";
     case "blocked":
@@ -791,13 +796,14 @@ export function ScheduleGrid({
   }, [weekStart, dateKeys, viewMode, loadMonthData]);
 
   /** 일정 칸을 오른쪽 클릭(또는 길게 눌러)하면 종류별 자주 쓰는 동작만 모은
-      빠른 메뉴를 띄운다. PT 수업·상담은 복사/노쇼/취소/삭제, 개인 일정은
+      빠른 메뉴를 띄운다. PT 수업·상담·체험은 복사/노쇼/취소/삭제, 개인 일정은
       복사/완료 처리/삭제, 수업 불가는 복사/삭제만 지원한다. */
   function openQuickMenu(e: React.MouseEvent, sessionsForMenu: SessionWithMember[]) {
     const first = sessionsForMenu[0];
     if (
       first.entry_type !== "session" &&
       first.entry_type !== "consultation" &&
+      first.entry_type !== "trial" &&
       first.entry_type !== "memo" &&
       first.entry_type !== "blocked"
     ) {
@@ -1211,6 +1217,10 @@ export function ScheduleGrid({
         <span className="flex items-center gap-1">
           <span className="h-2.5 w-2.5 rounded-sm bg-amber-200 border border-amber-500" />
           상담
+        </span>
+        <span className="flex items-center gap-1">
+          <span className="h-2.5 w-2.5 rounded-sm bg-emerald-200 border border-emerald-500" />
+          체험
         </span>
         <span className="flex items-center gap-1">
           <span className="h-2.5 w-2.5 rounded-sm bg-violet-200 border border-violet-500" />
@@ -1637,7 +1647,8 @@ export function ScheduleGrid({
           >
             {contextMenu.kind === "entry" &&
               (contextMenu.sessions[0].entry_type === "session" ||
-                contextMenu.sessions[0].entry_type === "consultation") && (
+                contextMenu.sessions[0].entry_type === "consultation" ||
+                contextMenu.sessions[0].entry_type === "trial") && (
                 <>
                   <button
                     onClick={() => copyToClipboard(contextMenu.sessions)}
@@ -2217,6 +2228,17 @@ function CreateSessionModal({
         return;
       }
     }
+    if (category === "trial") {
+      if (useNewContact) {
+        if (!newName.trim()) {
+          setError("체험 회원 이름을 입력해주세요.");
+          return;
+        }
+      } else if (!memberId) {
+        setError("체험 회원을 선택하거나 새로 등록해주세요.");
+        return;
+      }
+    }
     if (category === "memo" && !memo.trim()) {
       setError("메모 내용을 입력해주세요.");
       return;
@@ -2243,7 +2265,7 @@ function CreateSessionModal({
           if (category === "session") {
             body.memberId = resolvedMemberId;
             body.ptType = ptType;
-          } else if (category === "consultation") {
+          } else if (category === "consultation" || category === "trial") {
             if (resolvedMemberId) {
               body.memberId = resolvedMemberId;
             } else {
@@ -2260,7 +2282,11 @@ function CreateSessionModal({
           const data = await res.json().catch(() => ({}));
           if (res.ok) {
             results.push({ date: occDate, hour: occHour, ok: true });
-            if (category === "consultation" && !resolvedMemberId && data.session?.member_id) {
+            if (
+              (category === "consultation" || category === "trial") &&
+              !resolvedMemberId &&
+              data.session?.member_id
+            ) {
               resolvedMemberId = data.session.member_id;
             }
           } else {
@@ -2447,7 +2473,54 @@ function CreateSessionModal({
           </div>
         )}
 
-        {(category === "session" || category === "consultation") && (
+        {category === "trial" && (
+          <div>
+            <label className="block text-sm font-medium mb-1.5">체험 대상</label>
+            <select
+              value={useNewContact ? NEW_CONTACT : memberId}
+              onChange={(e) => {
+                if (e.target.value === NEW_CONTACT) {
+                  setUseNewContact(true);
+                  setMemberId("");
+                } else {
+                  setUseNewContact(false);
+                  setMemberId(e.target.value ? Number(e.target.value) : "");
+                }
+              }}
+              className="w-full rounded-lg border border-line px-3.5 py-2.5 outline-none focus:border-coral"
+            >
+              <option value="">선택해주세요</option>
+              {waitingMembers.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.name}
+                </option>
+              ))}
+              <option value={NEW_CONTACT}>+ 새 체험 회원 등록</option>
+            </select>
+            {useNewContact && (
+              <div className="mt-2 space-y-2">
+                <input
+                  value={newName}
+                  onChange={(e) => setNewName(e.target.value)}
+                  placeholder="이름"
+                  className="w-full rounded-lg border border-line px-3.5 py-2.5 outline-none focus:border-coral"
+                />
+                <input
+                  value={newPhone}
+                  onChange={(e) => setNewPhone(e.target.value)}
+                  placeholder="연락처 (선택)"
+                  className="w-full rounded-lg border border-line px-3.5 py-2.5 outline-none focus:border-coral"
+                />
+              </div>
+            )}
+            <p className="text-xs text-ink/40 mt-1.5">
+              결제(패키지 등록) 전까지는 회원 관리 목록에 보이지 않다가, 등록하면 이 체험 기록이 그대로
+              이어붙어 나타나요.
+            </p>
+          </div>
+        )}
+
+        {(category === "session" || category === "consultation" || category === "trial") && (
           <div>
             <label className="block text-sm font-medium mb-1.5">메모</label>
             <input
@@ -2872,6 +2945,11 @@ function EditSessionModal({
                 상담
               </span>
             )}
+            {session.entry_type === "trial" && (
+              <span className="mr-2 rounded-full bg-emerald-100 px-2 py-0.5 text-xs text-emerald-800">
+                체험
+              </span>
+            )}
             현재 상태: <span className="font-medium text-ink">{STATUS_LABEL[session.status]}</span>
             {progressLabel(session) && (
               <span className="ml-2 text-ink/50">· 회차 {progressLabel(session)}</span>
@@ -3097,7 +3175,8 @@ function EditSessionModal({
         <div
           className={[
             "grid gap-2 mt-2",
-            session.entry_type === "consultation" && session.member_id !== null
+            (session.entry_type === "consultation" || session.entry_type === "trial") &&
+            session.member_id !== null
               ? "grid-cols-3"
               : "grid-cols-2",
           ].join(" ")}
@@ -3122,7 +3201,8 @@ function EditSessionModal({
           >
             메모·담당 저장
           </button>
-          {session.entry_type === "consultation" && session.member_id !== null && (
+          {(session.entry_type === "consultation" || session.entry_type === "trial") &&
+            session.member_id !== null && (
             <button
               type="button"
               onClick={() => router.push(`/admin/members?open=${session.member_id}`)}

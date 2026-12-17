@@ -11,7 +11,7 @@ import { recordUndo } from "@/lib/undo";
 import { sendConsultationConfirmationSms } from "@/lib/consultation-confirmation";
 import type { PtType, SessionEntryType } from "@/lib/db";
 
-const VALID_ENTRY_TYPES: SessionEntryType[] = ["session", "consultation", "memo", "blocked"];
+const VALID_ENTRY_TYPES: SessionEntryType[] = ["session", "consultation", "trial", "memo", "blocked"];
 const VALID_PT_TYPES: PtType[] = ["1:1", "2:1"];
 
 export async function GET(req: NextRequest) {
@@ -92,6 +92,30 @@ export async function POST(req: NextRequest) {
         phone: newPhone,
         coachId,
         notes: "관리자가 상담 예약으로 직접 등록함",
+      });
+      memberId = member.id;
+    }
+  } else if (entryType === "trial") {
+    const existingMemberId = Number(body?.memberId);
+    if (Number.isInteger(existingMemberId)) {
+      memberId = existingMemberId;
+    } else {
+      const newName = typeof body?.newName === "string" ? body.newName.trim() : "";
+      const newPhone = typeof body?.newPhone === "string" ? body.newPhone.trim() : "";
+      if (!newName) {
+        return NextResponse.json(
+          { error: "체험 회원을 선택하거나 이름을 입력해주세요." },
+          { status: 400 },
+        );
+      }
+      // 상담과 마찬가지로 결제(패키지 등록) 전까지는 lead로 등록해 회원 관리
+      // 목록에 노출하지 않는다 — 연장(등록)하면 createPackage가 자동으로
+      // 승격시켜, 이 체험 기록이 그대로 이어붙은 채 나타난다.
+      const member = await findOrCreateMemberByPhone({
+        name: newName,
+        phone: newPhone,
+        coachId,
+        notes: "관리자가 체험 수업으로 직접 등록함",
       });
       memberId = member.id;
     }

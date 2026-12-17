@@ -1315,7 +1315,7 @@ export async function createSession(input: {
   hour: number;
   minute?: number;
   memo?: string;
-  entryType?: "session" | "consultation" | "memo" | "blocked";
+  entryType?: "session" | "consultation" | "trial" | "memo" | "blocked";
   ptType?: PtType;
 }): Promise<ClassSessionRow> {
   const result = await query<ClassSessionRow>(
