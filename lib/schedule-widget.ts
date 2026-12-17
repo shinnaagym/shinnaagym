@@ -29,10 +29,10 @@ export async function isValidAdminWidgetToken(token: string): Promise<boolean> {
   return rows.length > 0;
 }
 
-/** session=PT 수업, consultation=상담, memo=개인 일정, blocked=수업 불가 —
+/** session=PT 수업, consultation=상담, trial=체험, memo=개인 일정, blocked=수업 불가 —
     실제 스케줄표(app/admin/schedule/schedule-grid.tsx의 CATEGORY_LABELS)와
-    같은 네 가지 종류를 그대로 위젯에도 보여준다. */
-export type CoachWeekScheduleItemKind = "session" | "consultation" | "memo" | "blocked";
+    같은 다섯 가지 종류를 그대로 위젯에도 보여준다. */
+export type CoachWeekScheduleItemKind = "session" | "consultation" | "trial" | "memo" | "blocked";
 
 export interface CoachWeekScheduleItem {
   name: string;
@@ -91,6 +91,7 @@ export async function getCoachWeekScheduleByName(
 
   const FALLBACK_LABEL: Record<Exclude<CoachWeekScheduleItemKind, "session">, string> = {
     consultation: "상담",
+    trial: "체험",
     memo: "개인 일정",
     blocked: "수업 불가",
   };

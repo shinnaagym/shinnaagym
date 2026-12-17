@@ -63,6 +63,7 @@ const sage = new Color("#7fa694");
 const bone = new Color("#f3ecdd");
 const line = new Color("#d9cfb8");
 const dim = new Color("#16241f", 0.45);
+const emerald = new Color("#2f855a");
 const CELL_RADIUS = 4; // 격자가 너무 각져 보이지 않게 색칠된 칸 모서리를 둥글린다.
 // 달력 앱 느낌의 둥근(Rounded design) 시스템 폰트. 손글씨체 대신 이걸로
 // 통일해 참고 이미지(아이폰 기본 캘린더 위젯)와 같은 글자 느낌을 낸다.
@@ -73,15 +74,18 @@ const nameFont = Font.boldRoundedSystemFont(8.5);
 // 하나만 가리키게 남겨둔다(한 색이 두 가지 뜻을 가지면 한눈에 헷갈린다).
 function kindColor(kind) {
   if (kind === "consultation") return sage;
+  if (kind === "trial") return emerald;
   if (kind === "blocked") return coral;
   if (kind === "memo") return dim;
   return ink;
 }
 
-// 상담은 색(sage)만으로는 옅어서 눈에 잘 안 띄어 기호를 하나 더 붙인다.
+// 상담·체험은 색만으로는 옅어서 눈에 잘 안 띄어 기호를 하나 더 붙인다.
 // "상담 - "처럼 글자를 붙이면 좁은 칸에서 정작 이름이 잘리므로 기호 하나로 줄였다.
 function kindIcon(kind) {
-  return kind === "consultation" ? "💬" : "";
+  if (kind === "consultation") return "💬";
+  if (kind === "trial") return "🎫";
+  return "";
 }
 function itemLabel(item) {
   const minutePrefix = item.minute ? \`(\${item.minute})\` : "";
