@@ -127,7 +127,8 @@ function intakeSection(intake: IntakeQuestionnaireRow): string[] {
   return L;
 }
 
-function assessmentSection(a: AssessmentRow): string[] {
+function assessmentSection(a: AssessmentRow, opts: { includeExercisePerformance?: boolean } = {}): string[] {
+  const includeExercisePerformance = opts.includeExercisePerformance ?? true;
   const L: string[] = [`[평가 ${assessmentDate(a)}]`];
   const nprs = [
     a.nprs_rest != null ? `휴식 ${a.nprs_rest}/10` : "",
@@ -169,16 +170,18 @@ function assessmentSection(a: AssessmentRow): string[] {
   if (tl.length) {
     L.push(`- 통증 유발 동작: ${tl.map((t) => `${clean(t.note)}${t.painScale != null ? ` ${t.painScale}/10` : ""}`).join(", ")}`);
   }
-  const perf = (a.exercise_performance ?? []).filter((e) => has(e.exercise));
-  if (perf.length) {
-    L.push("- 운동 수행능력:");
-    for (const e of perf) {
-      const load = [
-        e.weight != null ? `${e.weight}kg` : "",
-        e.reps != null ? `${e.reps}회` : "",
-        e.rpe != null ? `RPE ${e.rpe}` : "",
-      ].filter(has);
-      L.push(`  · ${clean(e.exercise)}${load.length ? ` ${load.join(" × ")}` : ""}${has(e.note) ? ` — ${clean(e.note)}` : ""}`);
+  if (includeExercisePerformance) {
+    const perf = (a.exercise_performance ?? []).filter((e) => has(e.exercise));
+    if (perf.length) {
+      L.push("- 운동 수행능력:");
+      for (const e of perf) {
+        const load = [
+          e.weight != null ? `${e.weight}kg` : "",
+          e.reps != null ? `${e.reps}회` : "",
+          e.rpe != null ? `RPE ${e.rpe}` : "",
+        ].filter(has);
+        L.push(`  · ${clean(e.exercise)}${load.length ? ` ${load.join(" × ")}` : ""}${has(e.note) ? ` — ${clean(e.note)}` : ""}`);
+      }
     }
   }
   const lsi = [
@@ -264,7 +267,9 @@ const REQUEST = `[요청]
 
 /** PT 일지의 '상담 내용' 초기값으로 쓰는, 초진 문진·평가만 간추린 요약문.
     상담 기록·PT 일지·AI 프롬프트(10단계 프로토콜 등)는 넣지 않는다 — 그건
-    코치가 직접 적는 자유 메모 자리이거나 PT 일지 화면에 이미 따로 보이므로. */
+    코치가 직접 적는 자유 메모 자리이거나 PT 일지 화면에 이미 따로 보이므로.
+    운동 수행능력도 뺀다 — 같은 화면의 "운동 수행능력 그래프"에 이미 나오므로
+    (붙여넣기용 전체 요약인 buildRehabSummary에는 그대로 남겨둔다). */
 export function buildIntakeAssessmentSummary(input: {
   intake: IntakeQuestionnaireRow | null;
   assessments: AssessmentRow[];
@@ -284,7 +289,7 @@ export function buildIntakeAssessmentSummary(input: {
     out.push(
       `■ 평가 (최근 ${assessments.length}건${input.assessments.length > assessments.length ? ` / 전체 ${input.assessments.length}건` : ""}, 최신순)`,
     );
-    for (const a of assessments) out.push(...assessmentSection(a));
+    for (const a of assessments) out.push(...assessmentSection(a, { includeExercisePerformance: false }));
   }
   return out.join("\n");
 }
