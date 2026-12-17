@@ -2328,13 +2328,13 @@ function CreateSessionModal({
   return (
     <ModalShell title={`새 일정 — ${date} ${formatHourMinute(hour, minute)}`} onClose={onClose}>
       <div className="space-y-4">
-        <div className="grid grid-cols-4 gap-1 rounded-full bg-bone/70 p-1 text-xs">
+        <div className="grid grid-cols-5 gap-1 rounded-full bg-bone/70 p-1 text-[11px]">
           {(Object.keys(CATEGORY_LABELS) as SessionEntryType[]).map((cat) => (
             <button
               key={cat}
               onClick={() => switchCategory(cat)}
               className={[
-                "rounded-full py-1.5 font-medium transition text-center",
+                "rounded-full py-1.5 px-0.5 font-medium transition text-center whitespace-nowrap",
                 category === cat ? "bg-coral text-white shadow-sm" : "text-ink/60",
               ].join(" ")}
             >
