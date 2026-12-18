@@ -578,8 +578,8 @@ export function ScheduleGrid({
 
   const effectiveCoaches = coaches.length > 0 ? coaches : [];
 
-  /** 그 토요일의 당직자를 계산한다. 배정이 없으면 null, coachId: null이면
-      "이 토요일은 당직자 없음"을 뜻한다. */
+  /** 그 토요일·공휴일의 당직자를 계산한다. 배정이 없으면 null, coachId: null이면
+      "이 날은 당직자 없음"을 뜻한다. */
   function resolveDuty(date: string): { coachId: number | null; coachName: string | null } | null {
     return dutyOverridesState[date] ?? null;
   }
@@ -1281,7 +1281,7 @@ export function ScheduleGrid({
                         🎂 {birthdayCoachNamesFor(d).join(", ")} 생일
                       </p>
                     )}
-                    {i === 5 &&
+                    {(i === 5 || !!holidayMap[d]) &&
                       (() => {
                         const resolved = resolveDuty(d);
                         const label =
@@ -1432,7 +1432,7 @@ export function ScheduleGrid({
                         🎂 {birthdayCoachNamesFor(d).join(", ")} 생일
                       </p>
                     )}
-                    {i === 5 &&
+                    {(i === 5 || !!holidayMap[d]) &&
                       (() => {
                         const resolved = resolveDuty(d);
                         const label =
@@ -3401,7 +3401,7 @@ function EditMergedBlockModal({
   );
 }
 
-/** 스케줄표 토요일 헤더의 "당직 OOO" 표시를 눌렀을 때 뜨는, 그 토요일의
+/** 스케줄표 헤더의 "당직 OOO" 표시를 눌렀을 때 뜨는, 그 토요일·공휴일의
     당직자를 바꾸는 모달(설정 페이지의 당직 캘린더에서도 같은 방식으로
     배정할 수 있다). */
 function DutyEditModal({
@@ -3456,7 +3456,7 @@ function DutyEditModal({
               : "border-line hover:bg-bone",
           ].join(" ")}
         >
-          이 토요일은 당직 없음
+          이 날은 당직 없음
         </button>
         {hasOverride && (
           <button
