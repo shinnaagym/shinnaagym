@@ -3,6 +3,7 @@ import { isAdminAuthed } from "@/lib/auth";
 import {
   createSession,
   findOrCreateMemberByPhone,
+  getDayHours,
   getMemberById,
   listSessionsInRange,
 } from "@/lib/schedule";
@@ -66,6 +67,18 @@ export async function POST(req: NextRequest) {
 
   if (!Number.isInteger(coachId) || !isValidDateKey(date) || !Number.isInteger(hour)) {
     return NextResponse.json({ error: "잘못된 요청입니다." }, { status: 400 });
+  }
+
+  // 토요일·공휴일은 15시까지만 운영하는데, "새 일정" 모달의 고정 요일(여러 주
+  // 반복) 예약은 처음 고른 시간이 그 주엔 영업시간 안이어도 몇 주 뒤의 같은
+  // 요일이 공휴일일 수 있어 그때도 그대로 예약돼버리는 문제가 있었다. 실제
+  // 수업·상담·체험(PT 일지로 이어지는 진짜 예약)은 항상 그 날짜의 실제 운영
+  // 시간을 다시 확인해, 반복 예약이든 단건이든 영업시간 밖이면 막는다.
+  if (entryType === "session" || entryType === "consultation" || entryType === "trial") {
+    const hours = await getDayHours(date);
+    if (hours.closed || hour < hours.start || hour >= hours.end) {
+      return NextResponse.json({ error: "영업 시간을 벗어난 시간이에요." }, { status: 400 });
+    }
   }
 
   let memberId: number | null = null;
