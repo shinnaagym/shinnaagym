@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isAdminAuthed } from "@/lib/auth";
-import { deleteSession, updateSession } from "@/lib/schedule";
+import { deleteSession, getDayHours, updateSession } from "@/lib/schedule";
 import { skipRecurringOccurrence } from "@/lib/recurring-events";
 import { isValidDateKey } from "@/lib/date";
 import { query } from "@/lib/db";
@@ -64,6 +64,21 @@ export async function PATCH(
   }
   if (status === "done" && before.entry_type !== "memo") {
     return NextResponse.json({ error: "잘못된 요청입니다." }, { status: 400 });
+  }
+
+  // 일정을 다른 날짜·시간으로 옮길 때도(POST의 같은 검사 참고), 실제 수업·
+  // 상담·체험은 그 날짜의 실제 운영시간(토요일·공휴일 15시 마감 포함) 안으로만
+  // 이동할 수 있게 한다.
+  if (
+    (before.entry_type === "session" || before.entry_type === "consultation" || before.entry_type === "trial") &&
+    (sessionDate !== undefined || sessionHour !== undefined)
+  ) {
+    const targetDate = sessionDate ?? before.session_date;
+    const targetHour = sessionHour ?? before.session_hour;
+    const hours = await getDayHours(targetDate);
+    if (hours.closed || targetHour < hours.start || targetHour >= hours.end) {
+      return NextResponse.json({ error: "영업 시간을 벗어난 시간이에요." }, { status: 400 });
+    }
   }
 
   try {
