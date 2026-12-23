@@ -1,11 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ddayLabel, expandEvents, formatEok, lunarLabel, monthlyDates, nextYearlyOccurrence, savingDates } from "./dates.ts";
+import { ddayLabel, expandEvents, formatEok, lunarLabel, lunarToSolar, monthlyDates, nextYearlyOccurrence, savingDates } from "./dates.ts";
 import type { WeddingEvent } from "./types.ts";
 
 const base: WeddingEvent = {
   id: 1, title: "t", ownerId: null, allDay: true, startDate: "2026-01-31", startTime: null,
-  endDate: "2026-01-31", endTime: null, repeat: "none", color: null, memo: "",
+  endDate: "2026-01-31", endTime: null, repeat: "none", lunar: false, color: null, memo: "",
 };
 
 test("ddayLabel", () => {
@@ -81,4 +81,23 @@ test("lunarLabel: 한국 음력", () => {
   assert.equal(lunarLabel("2025-10-06"), "8.15"); // 추석
   assert.equal(lunarLabel("2025-07-25"), "윤6.1");
   assert.equal(lunarLabel("2026-12-23"), "11.15");
+});
+
+test("lunarToSolar / 음력 매년 반복", () => {
+  assert.equal(lunarToSolar(2026, 1, 1), "2026-02-17");
+  assert.equal(lunarToSolar(2025, 8, 15), "2025-10-06");
+  assert.equal(lunarToSolar(2025, 12, 23), "2026-02-10");
+  // 2025년 6월은 윤달이 있어도 평달 기준
+  assert.equal(lunarToSolar(2025, 6, 1), "2025-06-25");
+  const ev = {
+    id: 1, title: "음력 생일", ownerId: null, allDay: true, startDate: "2025-10-06", startTime: null,
+    endDate: "2025-10-06", endTime: null, repeat: "yearly" as const, lunar: true, color: null, memo: "",
+  };
+  const starts = expandEvents([ev], "2025-01-01", "2028-12-31").map((o) => o.start);
+  assert.deepEqual(starts, starts.map((s) => s).sort());
+  assert.equal(starts[0], "2025-10-06");
+  assert.equal(starts.length, 4);
+  for (const s of starts) assert.equal(lunarLabel(s), "8.15");
+  // 시작일 이전 해에는 나오지 않는다
+  assert.equal(expandEvents([ev], "2024-01-01", "2024-12-31").length, 0);
 });

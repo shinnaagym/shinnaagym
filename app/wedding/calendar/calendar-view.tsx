@@ -11,6 +11,9 @@ import {
   formatLongDate,
   formatTime,
   lunarLabel,
+  lunarToSolar,
+  todayKST,
+  toLunar,
   weekday,
 } from "@/lib/wedding/dates";
 import { habitActiveOn, habitStreak } from "@/lib/wedding/habits";
@@ -304,6 +307,7 @@ export function CalendarView({
       endDate: date,
       endTime: "11:00",
       repeat: "none",
+      lunar: false,
       color: null,
       memo: "",
       duplicate: false,
@@ -616,6 +620,7 @@ export function CalendarView({
                       {o.event.allDay
                         ? "하루종일"
                         : `${formatTime(o.event.startTime!)} ~ ${formatTime(o.event.endTime!)}`}
+                      {o.event.lunar && ` · 🌙 음력 ${lunarLabel(o.event.startDate).replace(".", "월 ")}일`}
                       {o.event.repeat !== "none" && ` · ${REPEAT_LABELS[o.event.repeat]}`}
                     </div>
                     {o.event.memo && (
@@ -711,22 +716,39 @@ export function CalendarView({
               <Row icon="🕘" label="하루종일">
                 <Toggle label="하루종일" checked={draft.allDay} onChange={(v) => setDraft({ ...draft, allDay: v })} />
               </Row>
-              {(["start", "end"] as const).map((k) => (
+              <Row icon="🌙" label="음력">
+                <Toggle
+                  label="음력"
+                  checked={draft.lunar}
+                  onChange={(v) =>
+                    // 음력 일정은 하루짜리로, 생일처럼 매년 반복을 기본으로 둔다.
+                    setDraft({ ...draft, lunar: v, endDate: v ? draft.startDate : draft.endDate, repeat: v ? "yearly" : draft.repeat })
+                  }
+                />
+              </Row>
+              {draft.lunar && (
+                <LunarDateInput value={draft.startDate} onChange={(v) => setDraft({ ...draft, startDate: v, endDate: v })} />
+              )}
+              {(draft.lunar && draft.allDay ? [] : (["start", "end"] as const)).map((k) => (
                 <div key={k} className="flex items-center gap-2 py-1.5">
                   <span className="w-11 shrink-0 whitespace-nowrap pl-1 text-[16px]">{k === "start" ? "시작" : "종료"}</span>
-                  <input
-                    type="date"
-                    aria-label={k === "start" ? "시작 날짜" : "종료 날짜"}
-                    className="min-w-0 flex-1 rounded-xl bg-[#f1f2f4] px-3 py-3 text-[15px]"
-                    value={k === "start" ? draft.startDate : draft.endDate}
-                    onChange={(e) => {
-                      const v = e.target.value;
-                      if (!v) return;
-                      if (k === "start") {
-                        setDraft({ ...draft, startDate: v, endDate: draft.endDate < v ? v : draft.endDate });
-                      } else setDraft({ ...draft, endDate: v });
-                    }}
-                  />
+                  {draft.lunar ? (
+                    <span className="flex-1" />
+                  ) : (
+                    <input
+                      type="date"
+                      aria-label={k === "start" ? "시작 날짜" : "종료 날짜"}
+                      className="min-w-0 flex-1 rounded-xl bg-[#f1f2f4] px-3 py-3 text-[15px]"
+                      value={k === "start" ? draft.startDate : draft.endDate}
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        if (!v) return;
+                        if (k === "start") {
+                          setDraft({ ...draft, startDate: v, endDate: draft.endDate < v ? v : draft.endDate });
+                        } else setDraft({ ...draft, endDate: v });
+                      }}
+                    />
+                  )}
                   {!draft.allDay && (
                     <input
                       type="time"
@@ -753,11 +775,13 @@ export function CalendarView({
                     value={draft.repeat}
                     onChange={(e) => setDraft({ ...draft, repeat: e.target.value as RepeatRule })}
                   >
-                    {Object.entries(REPEAT_LABELS).map(([k, v]) => (
-                      <option key={k} value={k}>
-                        {v}
-                      </option>
-                    ))}
+                    {Object.entries(REPEAT_LABELS)
+                      .filter(([k]) => !draft.lunar || k === "none" || k === "yearly")
+                      .map(([k, v]) => (
+                        <option key={k} value={k}>
+                          {k === "yearly" && draft.lunar ? "매년 (음력)" : v}
+                        </option>
+                      ))}
                   </select>
                 </Row>
               </div>
@@ -822,5 +846,51 @@ export function CalendarView({
         )}
       </Sheet>
     </>
+  );
+}
+
+/** 음력 년·월·일을 고르면 그 날의 양력 날짜(value)로 바꿔준다. */
+function LunarDateInput({ value, onChange }: { value: string; onChange: (solar: string) => void }) {
+  const l = toLunar(value) ?? { year: Number(value.slice(0, 4)), month: Number(value.slice(5, 7)), day: Number(value.slice(8)), leap: false };
+  const [err, setErr] = useState("");
+  function pick(year: number, month: number, day: number) {
+    const solar = lunarToSolar(year, month, day);
+    if (!solar) return setErr("이 휴대폰에서는 음력 계산을 할 수 없어요.");
+    setErr("");
+    onChange(solar);
+  }
+  const sel = "min-w-0 flex-1 rounded-xl bg-[#f1f2f4] px-2 py-3 text-center text-[15px]";
+  const nowYear = Number(todayKST().slice(0, 4));
+  return (
+    <div className="py-1.5">
+      <div className="flex items-center gap-2">
+        <span className="w-11 shrink-0 whitespace-nowrap pl-1 text-[16px]">날짜</span>
+        <select aria-label="음력 년" className={sel} value={l.year} onChange={(e) => pick(Number(e.target.value), l.month, l.day)}>
+          {Array.from({ length: 131 }, (_, i) => nowYear - 100 + i).map((y) => (
+            <option key={y} value={y}>
+              {y}년
+            </option>
+          ))}
+        </select>
+        <select aria-label="음력 월" className={sel} value={l.month} onChange={(e) => pick(l.year, Number(e.target.value), l.day)}>
+          {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => (
+            <option key={m} value={m}>
+              {m}월
+            </option>
+          ))}
+        </select>
+        <select aria-label="음력 일" className={sel} value={l.day} onChange={(e) => pick(l.year, l.month, Number(e.target.value))}>
+          {Array.from({ length: 30 }, (_, i) => i + 1).map((d) => (
+            <option key={d} value={d}>
+              {d}일
+            </option>
+          ))}
+        </select>
+      </div>
+      <p className="mt-1.5 pl-[3.25rem] text-[13px] text-[#999]">
+        {l.leap && "윤달 · "}양력으로 {Number(value.slice(0, 4))}년 {Number(value.slice(5, 7))}월 {Number(value.slice(8))}일
+      </p>
+      {err && <p className="mt-1 pl-[3.25rem] text-[13px] text-[#e2553f]">{err}</p>}
+    </div>
   );
 }

@@ -28,6 +28,8 @@ export interface WeddingEvent {
   endDate: string;
   endTime: string | null;
   repeat: RepeatRule;
+  /** 음력 일정: 매년 반복이면 해마다 같은 음력 날짜에 표시 */
+  lunar: boolean;
   color: string | null;
   memo: string;
 }

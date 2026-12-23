@@ -67,7 +67,9 @@ export const RESOURCES: Record<string, ResourceDef> = {
           start_time: startTime,
           end_date: b.endDate,
           end_time: endTime,
-          repeat: oneOf(b.repeat, Object.keys(REPEAT_LABELS), "none"),
+          // 음력 일정은 반복 없음/매년만 의미가 있다.
+          repeat: b.lunar === true ? (b.repeat === "yearly" ? "yearly" : "none") : oneOf(b.repeat, Object.keys(REPEAT_LABELS), "none"),
+          lunar: b.lunar === true,
           color: color(b.color),
           memo: text(b.memo, 1000),
         },

@@ -132,6 +132,13 @@ export function expandEvents(events: WeddingEvent[], rangeStart: string, rangeEn
   const out: EventOccurrence[] = [];
   for (const ev of events) {
     const span = Math.max(0, diffDays(ev.startDate, ev.endDate));
+    if (ev.lunar && ev.repeat === "yearly") {
+      for (const start of lunarYearlyStarts(ev.startDate, addDays(rangeStart, -span), rangeEnd)) {
+        const end = addDays(start, span);
+        if (end >= rangeStart) out.push({ event: ev, start, end });
+      }
+      continue;
+    }
     if (ev.repeat === "none") {
       if (ev.startDate <= rangeEnd && ev.endDate >= rangeStart) {
         out.push({ event: ev, start: ev.startDate, end: ev.endDate });
@@ -255,22 +262,76 @@ export function monthlyDates(startMonth: string, endMonth: string, day: number):
 }
 
 let lunarFmt: Intl.DateTimeFormat | null | undefined;
-/**
- * 음력 날짜(한국 음력, 단기력) "M.D" — 윤달은 "윤M.D".
- * 브라우저가 음력을 모르면 빈 문자열.
- */
-export function lunarLabel(key: string): string {
+const lunarCache = new Map<string, LunarDate | null>();
+
+export interface LunarDate {
+  year: number;
+  month: number;
+  day: number;
+  leap: boolean;
+}
+
+/** 양력 날짜의 한국 음력(단기력). 브라우저가 음력을 모르면 null. */
+export function toLunar(key: string): LunarDate | null {
   if (lunarFmt === undefined) {
     try {
-      lunarFmt = new Intl.DateTimeFormat("ko-KR-u-ca-dangi", { month: "numeric", day: "numeric", timeZone: "UTC" });
-      if (!lunarFmt.resolvedOptions().calendar.startsWith("dangi") && !lunarFmt.resolvedOptions().calendar.startsWith("chinese")) lunarFmt = null;
+      lunarFmt = new Intl.DateTimeFormat("ko-KR-u-ca-dangi", { year: "numeric", month: "numeric", day: "numeric", timeZone: "UTC" });
+      const cal = lunarFmt.resolvedOptions().calendar;
+      if (!cal.startsWith("dangi") && !cal.startsWith("chinese")) lunarFmt = null;
     } catch {
       lunarFmt = null;
     }
   }
-  if (!lunarFmt) return "";
+  if (!lunarFmt) return null;
+  const hit = lunarCache.get(key);
+  if (hit !== undefined) return hit;
   const parts = lunarFmt.formatToParts(new Date(`${key}T00:00:00Z`));
-  const month = parts.find((p) => p.type === "month")?.value ?? "";
-  const day = parts.find((p) => p.type === "day")?.value ?? "";
-  return month && day ? `${month}.${day}` : "";
+  const get = (t: string) => parts.find((p) => p.type === t)?.value ?? "";
+  const m = get("month");
+  const year = Number(get("relatedYear") || get("year"));
+  const month = Number(m.replace(/\D/g, ""));
+  const day = Number(get("day"));
+  const out = year && month && day ? { year, month, day, leap: /\D/.test(m) } : null;
+  lunarCache.set(key, out);
+  return out;
+}
+
+/** 음력 "M.D" — 윤달은 "윤M.D". 모르면 빈 문자열. */
+export function lunarLabel(key: string): string {
+  const l = toLunar(key);
+  return l ? `${l.leap ? "윤" : ""}${l.month}.${l.day}` : "";
+}
+
+/**
+ * 음력 날짜가 그 해(음력 year) 양력으로 언제인지. 윤달이 아닌 달 기준이고,
+ * 그 해 그 달이 29일까지뿐이면 30일은 29일로 본다. 찾지 못하면 null.
+ */
+export function lunarToSolar(year: number, month: number, day: number): string | null {
+  // 음력 year년 month월은 대략 양력 year년 1월 중순 ~ year+1년 2월 말 사이에 있다.
+  const from = addDays(toKey(year, 1, 1), Math.max(0, (month - 1) * 29 - 20));
+  let last: string | null = null;
+  for (let k = from, i = 0; i < 120; k = addDays(k, 1), i++) {
+    const l = toLunar(k);
+    if (!l) return null;
+    if (l.year > year || (l.year === year && !l.leap && l.month > month)) break;
+    if (l.year === year && l.month === month && !l.leap) {
+      if (l.day === day) return k;
+      if (l.day <= day) last = k;
+    }
+  }
+  return last;
+}
+
+/** 매년 음력 반복 일정: 원래 날짜의 음력 월·일이 [from, to] 사이에 오는 양력 날짜들. */
+function lunarYearlyStarts(startDate: string, from: string, to: string): string[] {
+  const base = toLunar(startDate);
+  if (!base) return [startDate];
+  const out: string[] = [];
+  const y0 = Number(from.slice(0, 4)) - 1;
+  const y1 = Number(to.slice(0, 4));
+  for (let y = Math.max(base.year, y0); y <= y1; y++) {
+    const k = y === base.year ? startDate : lunarToSolar(y, base.month, base.day);
+    if (k && k >= startDate && k <= to) out.push(k);
+  }
+  return out;
 }

@@ -6,7 +6,7 @@ import type { WeddingEvent } from "./types.ts";
 const settings = { weddingDate: null, startDate: "2025-11-07", title: "" };
 const ev = (o: Partial<WeddingEvent>): WeddingEvent => ({
   id: 1, title: "x", ownerId: null, allDay: true, startDate: "2026-12-08", startTime: null,
-  endDate: "2026-12-08", endTime: null, repeat: "none", color: null, memo: "", ...o,
+  endDate: "2026-12-08", endTime: null, repeat: "none", lunar: false, color: null, memo: "", ...o,
 });
 
 test("400일 3일 전 알림", () => {

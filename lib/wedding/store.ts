@@ -213,6 +213,7 @@ export async function listEvents(): Promise<WeddingEvent[]> {
     endDate: r.end_date,
     endTime: r.end_time,
     repeat: r.repeat as RepeatRule,
+    lunar: r.lunar === true,
     color: r.color,
     memo: r.memo,
   }));
