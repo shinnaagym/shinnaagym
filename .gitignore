@@ -40,3 +40,15 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# 영상 편집 폴더 (폴더만 유지, 영상·음성 파일은 올리지 않음)
+/원본/*
+!/원본/.gitkeep
+/작업/*
+!/작업/.gitkeep
+/완성/*
+!/완성/.gitkeep
+/효과음/*
+!/효과음/.gitkeep
+/레퍼런스/*
+!/레퍼런스/.gitkeep
