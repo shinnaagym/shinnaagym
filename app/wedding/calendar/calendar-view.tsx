@@ -10,6 +10,7 @@ import {
   expandEvents,
   formatLongDate,
   formatTime,
+  lunarLabel,
   weekday,
 } from "@/lib/wedding/dates";
 import { habitActiveOn, habitStreak } from "@/lib/wedding/habits";
@@ -483,12 +484,18 @@ export function CalendarView({
                   isSel ? "bg-[#fff4e0]" : ""
                 } ${inMonth ? "" : "opacity-35"}`}
               >
-                <span
-                  className={`mx-auto grid h-6 w-6 place-items-center rounded-full text-[13px] ${
-                    isToday ? "bg-[#ff9f1c] font-bold text-white" : dow === 0 ? "text-[#e2553f]" : dow === 6 ? "text-[#3a8ee6]" : ""
-                  }`}
-                >
-                  {Number(key.slice(8))}
+                <span className="flex items-center justify-center gap-px">
+                  <span
+                    className={`grid h-6 w-6 shrink-0 place-items-center rounded-full text-[13px] ${
+                      isToday ? "bg-[#ff9f1c] font-bold text-white" : dow === 0 ? "text-[#e2553f]" : dow === 6 ? "text-[#3a8ee6]" : ""
+                    }`}
+                  >
+                    {Number(key.slice(8))}
+                  </span>
+                  {/* 음력: 서버와 휴대폰의 음력 계산 결과가 드물게 다를 수 있어 경고를 끈다 */}
+                  <span suppressHydrationWarning className="min-w-0 truncate text-[9px] tracking-tighter text-[#b5b5b5]">
+                    {lunarLabel(key)}
+                  </span>
                 </span>
                 {mark && <span className="truncate px-0.5 text-[10px] leading-4 text-[#ff9f1c]">{mark[0]}</span>}
                 {shownEvents.map((o) => (
