@@ -253,3 +253,24 @@ export function monthlyDates(startMonth: string, endMonth: string, day: number):
   }
   return out;
 }
+
+let lunarFmt: Intl.DateTimeFormat | null | undefined;
+/**
+ * 음력 날짜(한국 음력, 단기력) "M.D" — 윤달은 "윤M.D".
+ * 브라우저가 음력을 모르면 빈 문자열.
+ */
+export function lunarLabel(key: string): string {
+  if (lunarFmt === undefined) {
+    try {
+      lunarFmt = new Intl.DateTimeFormat("ko-KR-u-ca-dangi", { month: "numeric", day: "numeric", timeZone: "UTC" });
+      if (!lunarFmt.resolvedOptions().calendar.startsWith("dangi") && !lunarFmt.resolvedOptions().calendar.startsWith("chinese")) lunarFmt = null;
+    } catch {
+      lunarFmt = null;
+    }
+  }
+  if (!lunarFmt) return "";
+  const parts = lunarFmt.formatToParts(new Date(`${key}T00:00:00Z`));
+  const month = parts.find((p) => p.type === "month")?.value ?? "";
+  const day = parts.find((p) => p.type === "day")?.value ?? "";
+  return month && day ? `${month}.${day}` : "";
+}

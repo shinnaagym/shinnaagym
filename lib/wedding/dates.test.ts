@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ddayLabel, expandEvents, formatEok, monthlyDates, nextYearlyOccurrence, savingDates } from "./dates.ts";
+import { ddayLabel, expandEvents, formatEok, lunarLabel, monthlyDates, nextYearlyOccurrence, savingDates } from "./dates.ts";
 import type { WeddingEvent } from "./types.ts";
 
 const base: WeddingEvent = {
@@ -74,4 +74,11 @@ test("monthlyDates: 매달 같은 날, 없는 날은 말일", () => {
   assert.equal(d[23], "2026-12-01");
   assert.deepEqual(monthlyDates("2025-01", "2025-03", 31), ["2025-01-31", "2025-02-28", "2025-03-31"]);
   assert.deepEqual(monthlyDates("2025-03", "2025-01", 1), []);
+});
+
+test("lunarLabel: 한국 음력", () => {
+  assert.equal(lunarLabel("2026-02-17"), "1.1"); // 설날
+  assert.equal(lunarLabel("2025-10-06"), "8.15"); // 추석
+  assert.equal(lunarLabel("2025-07-25"), "윤6.1");
+  assert.equal(lunarLabel("2026-12-23"), "11.15");
 });
