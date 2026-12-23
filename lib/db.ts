@@ -134,7 +134,7 @@ const SEED_HOLIDAYS_2027: Array<[string, string]> = [
 // 무거운 CREATE/ALTER 블록 전체는 건너뛴다. 아래 마이그레이션 내용을 바꿀
 // 때는(컬럼/인덱스 추가 등) 반드시 이 숫자를 올려야 다음 콜드 스타트에서
 // 실제로 적용된다.
-const SCHEMA_VERSION = 73;
+const SCHEMA_VERSION = 74;
 
 function runFullMigration(): Promise<void> {
   return getPool()
@@ -1215,6 +1215,7 @@ function runFullMigration(): Promise<void> {
               memo TEXT NOT NULL DEFAULT ''
             );
             CREATE INDEX IF NOT EXISTS wedding_debt_payments_debt_idx ON wedding_debt_payments (debt_id, paid_on);
+            ALTER TABLE wedding_events ADD COLUMN IF NOT EXISTS lunar BOOLEAN NOT NULL DEFAULT false;
             UPDATE wedding_fixed_costs
               SET start_month = to_char(created_at AT TIME ZONE 'Asia/Seoul', 'YYYY-MM')
               WHERE start_month IS NULL;
