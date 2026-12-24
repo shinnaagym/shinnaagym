@@ -1,0 +1,247 @@
+#!/usr/bin/env python3
+"""세로 영상 편집: python3 edit.py <cut|captions|title|sfx|compose|clean|check> 작업/프로젝트.json
+저장소 맨 위 폴더에서 실행한다. 이미 있는 결과 파일은 덮지 않는다. numpy 필요."""
+import json, math, os, re, subprocess as sp, sys, wave
+from pathlib import Path
+import numpy as np
+
+HERE = Path(__file__).resolve().parent
+R, FPS = 48000, 30
+X264 = ["-r", "30", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-colorspace", "bt709",
+        "-color_primaries", "bt709", "-color_trc", "bt709"]
+FAIL = []
+
+
+def ff(*a):
+    sp.run(["ffmpeg", "-v", "error", "-y", *map(str, a)], check=True)
+
+
+def new(p):
+    if Path(p).exists():
+        sys.exit(f"이미 있는 파일이에요: {p} — 프로젝트 파일에서 새 이름으로 바꾸세요")
+    Path(p).parent.mkdir(parents=True, exist_ok=True)
+    return p
+
+
+def bad(label, items):
+    items = list(items)
+    print(f"{'통과' if not items else '걸림'} | {label}: {len(items)}", *items[:6])
+    FAIL.extend(items)
+
+
+def total(P):
+    return sum(b - a for a, b in P["audio"])
+
+
+def cues(P):
+    """자막 [시작초, 문구] -> [시작프레임, 끝프레임, 문구], 사이는 2프레임"""
+    c = [(round(t * FPS), x) for t, x in P["captions"]]
+    return [(s, c[i + 1][0] - 2 if i + 1 < len(c) else total(P) - 1, x) for i, (s, x) in enumerate(c)]
+
+
+def loud(p):
+    e = sp.run(["ffmpeg", "-i", p, "-vn", "-af", "ebur128=peak=true", "-f", "null", "-"],
+               capture_output=True, text=True).stderr.split("Summary:")[1]
+    return float(re.search(r"I:\s+(\S+)", e)[1]), float(re.search(r"Peak:\s+(\S+)", e)[1])
+
+
+def cut(P):
+    A, V = P["audio"], P["video"]
+    if total(P) != sum(b - a for a, b in V):
+        sys.exit("소리와 화면의 전체 길이가 달라요")
+    new(P["cut_voice"]); new(P["cut_video"]); new(P["seam_check"])
+    f = ""
+    for i, (a, b) in enumerate(A):  # 이음매마다 짧은 페이드로 '톡' 소리를 막는다
+        f += (f"[0:a]atrim={a/FPS:.5f}:{b/FPS:.5f},asetpts=PTS-STARTPTS,afade=t=in:d=0.01,"
+              f"afade=t=out:st={(b-a)/FPS-.012:.5f}:d=0.012[a{i}];")
+    f += "".join(f"[a{i}]" for i in range(len(A))) + f"concat=n={len(A)}:v=0:a=1[o]"
+    tmp = P["cut_voice"] + ".tmp.wav"
+    ff("-i", P["voice"], "-filter_complex", f, "-map", "[o]", "-ar", R, "-ac", 2, tmp)
+    ff("-i", tmp, "-af", f"volume={-14.5-loud(tmp)[0]:.2f}dB,aresample=192000,alimiter=limit=0.8:level=false:"
+       "attack=3:release=60,aresample=48000", P["cut_voice"])
+    os.remove(tmp)
+    g = "".join(f"[0:v]trim=start_frame={a}:end_frame={b},setpts=PTS-STARTPTS[v{i}];" for i, (a, b) in enumerate(V))
+    g += "".join(f"[v{i}]" for i in range(len(V))) + f"concat=n={len(V)}:v=1:a=0[o]"
+    ff("-i", P["source"], "-i", P["cut_voice"], "-filter_complex", g, "-map", "[o]", "-map", "1:a", *X264,
+       "-preset", "veryfast", "-crf", 22, "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", P["cut_video"])
+    J, t = [], 0
+    for a, b in A[:-1]:
+        t += b - a
+        J.append(t / FPS)
+    print("전체", round(total(P) / FPS, 2), "초 | 이음매(초)", [round(x, 2) for x in J])
+    if J:  # 이음매마다 앞뒤 2초씩 붙인 점검본
+        h = ""
+        for i, x in enumerate(J):
+            s, e = max(0, x - 2), min(x + 2, total(P) / FPS)
+            h += (f"[0:v]trim={s:.4f}:{e:.4f},setpts=PTS-STARTPTS,drawtext=text='{i+1}/{len(J)}  {int(x)//60}\\:{x%60:05.2f}'"
+                  f":x=40:y=60:fontsize=64:fontcolor=white:box=1:boxcolor=black@0.6[v{i}];"
+                  f"[0:a]atrim={s:.4f}:{e:.4f},asetpts=PTS-STARTPTS[a{i}];")
+        h += "".join(f"[v{i}][a{i}]" for i in range(len(J))) + f"concat=n={len(J)}:v=1:a=1[v][a]"
+        ff("-i", P["cut_video"], "-filter_complex", h, "-map", "[v]", "-map", "[a]", *X264,
+           "-preset", "veryfast", "-crf", 21, "-c:a", "aac", P["seam_check"])
+
+
+def captions(P):
+    C = cues(P)
+    def ts(f):
+        ms = round(f * 1000 / FPS)
+        return f"{ms//3600000:02}:{ms//60000%60:02}:{ms//1000%60:02},{ms%1000:03}"
+    Path(new(P["srt"])).write_text("\n".join(f"{i}\n{ts(s)} --> {ts(e)}\n{x}\n" for i, (s, e, x) in enumerate(C, 1)))
+    check_captions(P)
+    d = Path(P["work"]) / "자막"
+    d.mkdir(parents=True, exist_ok=True)
+    sp.run(["node", HERE / "text_png.js", "caption", d], input=json.dumps([x for *_, x in C]), text=True, check=True)
+
+
+def title(P):
+    Path(P["work"]).mkdir(parents=True, exist_ok=True)
+    sp.run(["node", HERE / "text_png.js", "title", P["work"]], input=json.dumps([P["title"]]), text=True, check=True)
+    ff("-i", P["work"] + "/제목.png", "-vf", "format=rgba,pad=1080:1920:0:110:color=black@0", P["work"] + "/제목_캡컷용.png")
+
+
+def check_captions(P):
+    C = cues(P)
+    n = lambda x: sum(1 if "가" <= c <= "힣" else .5 for c in x)
+    long = [x for *_, x in C if 16 < n(x) <= 22]
+    print(f"참고 | 16자 넘지만 22자 안쪽인 자막: {len(long)}", *long)
+    bad("22자 넘는 자막", [x for *_, x in C if n(x) > 22])
+    bad("1초에 12자 넘는 자막", [x for s, e, x in C if n(x) / ((e - s) / FPS) > 12])
+    bad("0.83초보다 짧은 자막", [x for s, e, x in C if (e - s) / FPS < .83])
+    bad("줄 끝 마침표·쉼표", [x for *_, x in C if x[-1] in ".,"])
+
+
+def rd(p):
+    w = wave.open(p)
+    if w.getframerate() != R or w.getsampwidth() != 2:
+        sys.exit(f"48kHz 16비트 wav가 아니에요: {p}")
+    a = np.frombuffer(w.readframes(-1), np.int16).reshape(-1, w.getnchannels()) / 32768
+    return a if a.shape[1] == 2 else np.repeat(a, 2, 1)
+
+
+def phone(x):
+    """휴대폰 스피커에서 들리는 200Hz 이상만"""
+    F = np.fft.rfft(x, axis=0)
+    F[np.fft.rfftfreq(len(x), 1 / R) < 200] = 0
+    return np.fft.irfft(F, len(x), axis=0)
+
+
+def peak_rms(x, h=2400):
+    m = (x ** 2).mean(1)
+    c = np.cumsum(np.r_[0, m])
+    return 10 * math.log10(max((c[h:] - c[:-h]).max() / h if len(m) > h else m.mean(), 1e-9))
+
+
+def sfx(P):
+    """sfx: [초, 소리파일, 목소리보다 몇 dB 작게(음수), 강조하는 말]"""
+    V = rd(P["cut_voice"])
+    M = np.zeros_like(V)
+    new(P["sfx_track"]); new(P["mix"])
+    rows = []
+    for t, name, rel, why in P["sfx"]:
+        a = rd(name)[: int(1.3 * R)].copy()
+        k = min(len(a) // 4, 4800)
+        a[-k:] *= np.linspace(1, 0, k)[:, None]
+        v = V[max(0, int((t - 1) * R)): int((t + 1) * R)]
+        g = 10 ** ((peak_rms(phone(v)) + rel - peak_rms(phone(a))) / 20)
+        # 저음이 큰 소리('쿵')도 전체 크기는 목소리보다 2dB 이상 작게
+        a *= min(g, 10 ** ((peak_rms(v) - 2 - peak_rms(a)) / 20), .6 / abs(a).max())
+        env = abs(a).max(1)
+        st = int(t * R) - int(np.argmax(env > env.max() * .3))  # 소리의 '때리는 순간'을 말에 맞춘다
+        s, e = max(0, st), min(len(M), st + len(a))
+        M[s:e] += a[s - st: e - st]
+        rows.append((t, Path(name).stem, why, peak_rms(phone(a)) - peak_rms(phone(v)), peak_rms(a) - peak_rms(v)))
+    k = int(.25 * R)
+    M[-k:] *= np.linspace(1, 0, k)[:, None]
+    w = wave.open(P["sfx_track"], "wb")
+    w.setparams((2, 2, R, 0, "NONE", ""))
+    w.writeframes((np.clip(M, -1, 1) * 32767).astype(np.int16).tobytes())
+    w.close()
+    ff("-i", P["cut_voice"], "-i", P["sfx_track"], "-filter_complex", "[0:a][1:a]amix=inputs=2:normalize=0:duration=first,"
+       "aresample=192000,alimiter=limit=0.8:level=false:attack=2:release=60,aresample=48000", P["mix"])
+    for t, n, why, ph, al in rows:
+        print(f"{t:6.2f}초 {n} | {why} | 휴대폰 기준 {ph:+.1f}dB, 전체 {al:+.1f}dB")
+    n = [r[1] for r in rows]
+    lim = math.ceil(12 * total(P) / FPS / 50)
+    bad(f"효과음 남발({lim}개까지)", n[lim:])
+    bad("소리 종류 5가지 초과", sorted(set(n))[5:])
+    bad("같은 소리 연달아", [f"{a[0]}~{b[0]}초" for a, b in zip(rows, rows[1:]) if a[1] == b[1]])
+    bad("목소리보다 5~12dB 작은 범위를 벗어남(휴대폰 기준)", [f"{r[0]}초 {r[3]:.1f}dB" for r in rows if not -12.05 <= r[3] <= -4.95])
+    bad("목소리보다 큰 효과음", [f"{r[0]}초" for r in rows if max(r[3:]) > 0])
+
+
+def compose(P, clean=False):
+    """clean=True: 캡컷용(제목·자막·소리 없음)"""
+    out, T = new(P["clean"] if clean else P["out"]), total(P)
+    C = [] if clean else cues(P)
+    half, parts, procs = T // 2, [], []
+    for k, (lo, hi) in enumerate([(0, half), (half, T)]):  # 두 토막을 동시에 만든다
+        cmd = ["ffmpeg", "-v", "error", "-y", "-i", P["source"]]
+        t, v = 0, []
+        for a, b in P["video"]:
+            s, e = max(lo, t), min(hi, t + b - a)
+            if s < e:
+                v.append((a + s - t, a + e - t))
+            t += b - a
+        f = f"[0:v]split={len(v)}" + "".join(f"[s{i}]" for i in range(len(v))) + ";"
+        for i, (a, b) in enumerate(v):
+            f += f"[s{i}]trim=start_frame={a}:end_frame={b},setpts=PTS-STARTPTS[v{i}];"
+        f += "".join(f"[v{i}]" for i in range(len(v))) + f"concat=n={len(v)},fps=30,settb=1/30,setpts=N[x0];"
+        n = i = 0
+        for g in P.get("graphics", []):  # 투명 그림: start/end는 완성본 프레임, y는 세로 위치
+            s, e = max(lo, g["start"]), min(hi, g["end"])
+            if s >= e:
+                continue
+            cmd += ["-i", g["file"]]; n += 1
+            f += (f"[{n}:v]trim=start_frame={s-g['start']}:end_frame={e-g['start']},settb=1/30,setpts=N,"
+                  f"tpad=start={s-lo}:start_mode=add:color=black@0[g{i}];[x{i}][g{i}]overlay=0:{g['y']}:eof_action=pass:"
+                  f"enable='between(n,{s-lo},{e-lo-1})'[x{i+1}];")
+            i += 1
+        if not clean:
+            cmd += ["-i", P["work"] + "/제목.png"]; n += 1
+            y = "'if(lt(n,9),110-260*pow(1-n/9,3),110)'" if lo == 0 else "110"
+            f += f"[x{i}][{n}:v]overlay=0:{y}[x{i+1}];"
+            i += 1
+        for j, (s, e, _) in enumerate(C):
+            s, e = max(lo, s), min(hi, e)
+            if s >= e:
+                continue
+            cmd += ["-i", f"{P['work']}/자막/{j:02}.png"]; n += 1
+            f += f"[x{i}][{n}:v]overlay=0:1350:enable='between(n,{s-lo},{e-lo-1})'[x{i+1}];"
+            i += 1
+        p = f"{P['work']}/토막{'_캡컷' if clean else ''}{k}.mp4"
+        parts.append(p)
+        procs.append(sp.Popen(cmd + ["-filter_complex", f[:-1], "-map", f"[x{i}]", "-frames:v", str(hi - lo), *X264,
+                                     "-preset", "veryfast", "-crf", "20", "-g", "60", p]))
+    if any([p.wait() for p in procs]):
+        sys.exit("화면 만들기 실패")
+    lst = Path(P["work"]) / f"토막{'_캡컷' if clean else ''}.txt"
+    lst.write_text("".join(f"file '{Path(p).name}'\n" for p in parts))
+    snd = [] if clean else ["-i", P["mix"]]
+    ff("-f", "concat", "-safe", 0, "-i", lst, *snd, "-map", "0:v", *([] if clean else ["-map", "1:a", "-c:a", "aac", "-b:a", "256k"]),
+       "-c:v", "copy", "-movflags", "+faststart", out)
+
+
+def check(P):
+    out = P["out"]
+    n = int(sp.run(["ffprobe", "-v", "error", "-count_packets", "-select_streams", "v", "-show_entries",
+                    "stream=nb_read_packets", "-of", "csv=p=0", out], capture_output=True, text=True).stdout.strip().strip(","))
+    bad("프레임 수가 계획과 다름", [] if n == total(P) else [f"{n}≠{total(P)}"])
+    I, pk = loud(out)
+    print(f"전체 소리 {I} LUFS, 최고 {pk} dB")
+    bad("소리 크기 기준(-14.5±1 LUFS, 최고 -1dB 이하) 벗어남", [] if abs(I + 14.5) <= 1 and pk <= -1 else [f"{I}/{pk}"])
+    check_captions(P)
+    sheet = str(Path(out).with_name("검사_2초모음_" + Path(out).stem + ".png"))
+    ff("-i", out, "-vf", f"fps=1/2,scale=216:-1,tile=9x{math.ceil(total(P)/FPS/2/9)}", "-frames:v", 1, sheet)
+    print("눈으로 볼 모음 그림:", sheet)
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 3:
+        sys.exit(__doc__)
+    P = json.loads(Path(sys.argv[2]).read_text())
+    cmds = {"cut": cut, "captions": captions, "title": title, "sfx": sfx, "compose": compose,
+            "clean": lambda p: compose(p, True), "check": check}
+    if sys.argv[1] not in cmds:
+        sys.exit("쓸 수 있는 명령: " + ", ".join(cmds))
+    cmds[sys.argv[1]](P)
+    sys.exit(1 if FAIL else 0)
