@@ -70,10 +70,10 @@ export default async function RehabSummaryPage({ params }: { params: Promise<{ i
       <SummaryCopyBox summary={summary} blogText={blogText} reelsText={reelsText} guideUrl={REHAB_GUIDE_URL} />
 
       <p className="text-xs text-ink/60 mt-4 leading-relaxed">
-        &quot;요약 복사&quot;는 이름·연락처·추천인만 빼고 상담 기록·메모 같은 자유 텍스트는 그대로 들어가요 —
-        붙여넣기 전에 개인을 알아볼 수 있는 내용이 없는지 한 번 확인해 주세요. &quot;블로그용 복사&quot;·
-        &quot;릴스용 복사&quot;는 외부에 공개될 콘텐츠용이라 자유 텍스트 메모는 전부 빼고 연령대·운동 목적·통증 추이·
-        운동 기록·목표 변화처럼 구조화된 값만 넣었어요.
+        &quot;요약 복사&quot;·&quot;블로그용 복사&quot;·&quot;릴스용 복사&quot; 모두 이름·연락처·추천인은 빼지만,
+        초진 문진·평가·상담 기록 같은 자유 텍스트는 그대로 들어가요 — 붙여넣기 전에 개인을 알아볼 수 있는
+        내용이 없는지 한 번 확인해 주세요. &quot;블로그용 복사&quot;·&quot;릴스용 복사&quot;는 외부에 공개될
+        콘텐츠용이라 나이는 연령대로만 바꾸고, 타 병원·타 센터 이름이 나오기 쉬운 과거 치료 이력은 아예 뺐어요.
       </p>
 
       <Link

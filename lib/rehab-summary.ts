@@ -73,9 +73,15 @@ function promLines(src: {
   return out;
 }
 
-function intakeSection(intake: IntakeQuestionnaireRow): string[] {
+function intakeSection(
+  intake: IntakeQuestionnaireRow,
+  opts: { ageAsBracket?: boolean; includePastTreatment?: boolean } = {},
+): string[] {
+  const includePastTreatment = opts.includePastTreatment ?? true;
   const L: string[] = [];
-  if (intake.age != null) L.push(`- 나이: ${intake.age}세`);
+  if (intake.age != null) {
+    L.push(opts.ageAsBracket ? `- 연령대: ${ageBracket(intake.age)}` : `- 나이: ${intake.age}세`);
+  }
   const purposes = [...(intake.exercise_purposes ?? []), clean(intake.exercise_purpose_other)].filter(has);
   if (purposes.length) L.push(`- 운동 목적: ${purposes.join(", ")}`);
   if (has(intake.major_complaint)) L.push(`- 주 호소: ${clean(intake.major_complaint)}`);
@@ -108,7 +114,7 @@ function intakeSection(intake: IntakeQuestionnaireRow): string[] {
   if (has(intake.worsen_factors)) L.push(`- 나빠지는 요인: ${clean(intake.worsen_factors)}`);
   if (has(intake.perceived_cause)) L.push(`- 본인이 생각하는 원인: ${clean(intake.perceived_cause)}`);
   if (has(intake.past_same_pain_history)) L.push(`- 과거 같은 통증: ${clean(intake.past_same_pain_history)}`);
-  if (has(intake.past_treatment)) L.push(`- 과거 치료: ${clean(intake.past_treatment)}`);
+  if (includePastTreatment && has(intake.past_treatment)) L.push(`- 과거 치료: ${clean(intake.past_treatment)}`);
   if (has(intake.post_pain_action)) L.push(`- 통증 후 대처: ${clean(intake.post_pain_action)}`);
   const life = [
     has(intake.frequent_movement) ? `자주 하는 동작 ${clean(intake.frequent_movement)}` : "",
@@ -295,13 +301,13 @@ export function buildIntakeAssessmentSummary(input: {
 }
 
 // ---- 콘텐츠(블로그·릴스) 작성용 요약 ----
-// AI 운동 추천용 요약(buildRehabSummary)과 달리, 외부에 공개될 콘텐츠의
-// 소재로 쓰는 요약이라 개인을 특정하거나 민감할 수 있는 정보는 아예 뺀다:
-// 이름·연락처·추천인, 정확한 나이(연령대로만), 직장·거주 지역·가족 관련
-// 내용, 타 병원·타 센터 이름. 자유 텍스트 메모(상담 기록·개선 방향·PT 일지
-// 메모·문진 서술형 답변 등)도 그 안에 위 같은 내용이 섞여 들어올 수 있어
-// 전부 빼고, 구조화된 값(연령대·운동 목적·통증 유발 동작과 NRS·운동 수행
-// 기록·목표 변화 이력·수업 시작일)만 뽑는다.
+// AI 운동 추천용 요약(buildRehabSummary)과 같은 초진 문진·평가 내용을 그대로
+// 담되, 외부에 공개될 콘텐츠 소재라 "요약 복사"보다 한 단계 더 가린다:
+// 이름·연락처·추천인은 애초에 이 파일 전체가 다루지 않고, 정확한 나이는
+// 연령대로만 바꾸고, 타 병원·타 센터 이름이 가장 나오기 쉬운 "과거 치료"
+// 항목은 아예 뺀다. 그 밖의 자유 텍스트(주 호소·통증 성격·기타 등)는
+// "요약 복사"와 마찬가지로 그대로 들어가므로, 붙여넣기 전에 직장·거주
+// 지역·가족 같은 내용이 섞여 있지 않은지 사람이 한 번 확인해야 한다.
 
 export interface ContentSummaryInput {
   /** 회원 등록일(ISO) — PT 일지가 하나도 없을 때 "수업 시작일" 대체용. */
@@ -332,48 +338,6 @@ function elapsedLabel(startKey: string, todayKey: string): string {
   return `${totalDays}일째`;
 }
 
-/** 평가마다 적힌 통증 유발 동작·NRS를 날짜순(오래된 순)으로 나열해 변화를
-    보여준다. 레거시 단일 필드(pain_trigger_note/pain_scale)도 읽는다. */
-function painTrendLines(assessments: AssessmentRow[]): string[] {
-  const sorted = [...assessments].sort((a, b) => assessmentDate(a).localeCompare(assessmentDate(b)));
-  const lines: string[] = [];
-  for (const a of sorted) {
-    const triggers = (a.pain_triggers ?? []).length
-      ? a.pain_triggers
-      : has(a.pain_trigger_note)
-        ? [{ note: a.pain_trigger_note, painScale: a.pain_scale }]
-        : [];
-    const tl = triggers.filter((t) => has(t.note));
-    if (!tl.length) continue;
-    lines.push(
-      `- ${assessmentDate(a)}: ${tl.map((t) => `${clean(t.note)}${t.painScale != null ? ` ${t.painScale}/10` : ""}`).join(", ")}`,
-    );
-  }
-  return lines;
-}
-
-/** 평가마다 적힌 운동 수행 기록(종목/중량/횟수/RPE)을 날짜순으로 나열한다 —
-    PT 일지의 세트 기록에는 RPE가 없어 "운동 수행능력 그래프"와 같은 소스인
-    평가지의 exercise_performance만 쓴다. */
-function exercisePerformanceLines(assessments: AssessmentRow[]): string[] {
-  const sorted = [...assessments].sort((a, b) => assessmentDate(a).localeCompare(assessmentDate(b)));
-  const lines: string[] = [];
-  for (const a of sorted) {
-    const perf = (a.exercise_performance ?? []).filter((e) => has(e.exercise));
-    if (!perf.length) continue;
-    lines.push(`- ${assessmentDate(a)}:`);
-    for (const e of perf) {
-      const load = [
-        e.weight != null ? `${e.weight}kg` : "",
-        e.reps != null ? `${e.reps}회` : "",
-        e.rpe != null ? `RPE ${e.rpe}` : "",
-      ].filter(has);
-      lines.push(`  · ${clean(e.exercise)}${load.length ? ` ${load.join(" × ")}` : ""}`);
-    }
-  }
-  return lines;
-}
-
 /** 목표 메모 전체를 날짜순(오래된 순)으로 나열해 "목표가 어떻게 바뀌었는지"
     이력 그대로 보여준다(buildRehabSummary처럼 최근 몇 개만 자르지 않는다). */
 function goalHistoryLines(goalMemos: GoalMemoRow[]): string[] {
@@ -383,38 +347,41 @@ function goalHistoryLines(goalMemos: GoalMemoRow[]): string[] {
     .map((g) => `- ${dateOf(g.created_at)}: ${clean(g.content)}`);
 }
 
-/** 블로그·릴스 등 콘텐츠 작성 소재로 쓰는, 개인 식별·민감 정보를 뺀 요약문. */
+/** 블로그·릴스 등 콘텐츠 작성 소재로 쓰는 요약문. 이름·연락처·추천인과
+    정확한 나이(연령대로만)는 빼지만, 초진 문진·평가는 "요약 복사"와 같은
+    내용을 그대로 넣는다 — intakeSection/assessmentSection의 자유 텍스트
+    항목도 섞여 들어올 수 있어, 붙여넣기 전 사람이 한 번 확인해야 하는 건
+    "요약 복사"와 같다. 다만 타 병원·타 센터 이름이 가장 나오기 쉬운
+    "과거 치료" 항목만은 명시적으로 뺀다. */
 export function buildContentSummary(input: ContentSummaryInput): string {
   const out: string[] = [];
 
-  const info: string[] = [];
-  if (input.intake?.age != null) info.push(`- 연령대: ${ageBracket(input.intake.age)}`);
-  const purposes = [...(input.intake?.exercise_purposes ?? []), clean(input.intake?.exercise_purpose_other)].filter(
-    has,
-  );
-  if (purposes.length) info.push(`- 운동 목적: ${purposes.join(", ")}`);
   const sessionDates = input.ptLogs.map((l) => dateOf(l.log_date)).sort();
   const startKey = sessionDates[0] ?? dateOf(input.memberCreatedAt);
-  info.push(`- 수업 시작일: ${startKey} (${elapsedLabel(startKey, input.today)})`);
-  if (info.length) out.push("■ 회원 정보", ...info);
+  out.push("■ 회원 정보", `- 수업 시작일: ${startKey} (${elapsedLabel(startKey, input.today)})`);
 
-  const painLines = painTrendLines(input.assessments);
+  if (input.intake) {
+    const intake = intakeSection(input.intake, { ageAsBracket: true, includePastTreatment: false });
+    if (intake.length) {
+      out.push("", `■ 초진 문진 (${dateOf(input.intake.updated_at || input.intake.created_at)})`, ...intake);
+    }
+  }
+
+  const assessments = [...input.assessments].sort((a, b) => assessmentDate(a).localeCompare(assessmentDate(b)));
+  if (assessments.length) {
+    out.push("", `■ 평가 (${assessments.length}건, 날짜순)`);
+    for (const a of assessments) out.push(...assessmentSection(a));
+  }
+
   const painScalePoints = input.ptLogs
     .filter((l) => l.pain_scale != null)
     .map((l) => ({ date: dateOf(l.log_date), v: l.pain_scale as number }));
   const painTrendLine = trend("통증 척도(NRS) 추이(0~10, 낮을수록 좋음)", painScalePoints, "low");
-  if (painLines.length || painTrendLine) {
-    out.push("", "■ 통증 유발 동작 · NRS 추이", ...painLines);
-    if (painTrendLine) out.push(painTrendLine);
-  }
-
-  const perfLines = exercisePerformanceLines(input.assessments);
-  if (perfLines.length) out.push("", "■ 운동 수행 기록 (종목/중량/횟수/RPE)", ...perfLines);
+  if (painTrendLine) out.push("", "■ 통증 척도(NRS) 추이", painTrendLine);
 
   const goalLines = goalHistoryLines(input.goalMemos ?? []);
   if (goalLines.length) out.push("", "■ 목표 변화", ...goalLines);
 
-  if (out.length === 0) return "(콘텐츠로 쓸 기록이 아직 없습니다.)";
   return out.join("\n");
 }
 

@@ -125,7 +125,7 @@ test("콘텐츠용 요약은 수업 시작일을 PT 일지 중 가장 이른 날
   assert.match(s, /수업 시작일: 2026-10-15 \(1개월 2주째\)/);
 });
 
-test("콘텐츠용 요약은 평가별 통증 유발 동작·NRS를 날짜순으로, 운동 수행 기록을 종목/중량/횟수/RPE로 적는다", () => {
+test("콘텐츠용 요약은 평가 각각을 평가일 헤더로 날짜순 나열하고 통증 유발 동작·운동 수행 기록을 적는다", () => {
   const assessments = [
     assessment({
       id: 1, evaluated_at: "2026-10-01",
@@ -139,9 +139,32 @@ test("콘텐츠용 요약은 평가별 통증 유발 동작·NRS를 날짜순으
     }),
   ];
   const s = buildContentSummary({ memberCreatedAt: "2026-09-01T00:00:00Z", intake: null, assessments, ptLogs: [], today: "2026-12-04" });
-  assert.ok(s.indexOf("2026-10-01: 스쿼트 시 무릎 통증 6/10") < s.indexOf("2026-11-15: 스쿼트 시 무릎 통증 2/10"));
+  assert.ok(s.indexOf("[평가 2026-10-01]") < s.indexOf("[평가 2026-11-15]"));
+  assert.match(s, /통증 유발 동작: 스쿼트 시 무릎 통증 6\/10/);
+  assert.match(s, /통증 유발 동작: 스쿼트 시 무릎 통증 2\/10/);
   assert.match(s, /레그프레스 40kg × 10회 × RPE 6/);
   assert.match(s, /레그프레스 60kg × 10회 × RPE 7/);
+});
+
+test("콘텐츠용 요약은 요약 복사처럼 초진 문진·평가의 자유 텍스트까지 담되, 타 병원 이름이 나오기 쉬운 과거 치료만 뺀다", () => {
+  const intake = {
+    intake_name: "홍길동", phone: "010-1234-5678", age: 32, exercise_purposes: ["체형 교정"], exercise_purpose_other: "",
+    major_complaint: "허리 통증", minor_complaint: "", pain_onset_period: "", pain_onset_type: "", pain_moi: "",
+    pain_movements: [], pain_characteristics: [], pain_characteristics_other: "", pain_cycle_situation: "",
+    pain_cycle_morning: "", pain_cycle_noon: "", pain_cycle_evening: "", pain_cycle_night: "",
+    improve_factors: "", worsen_factors: "", perceived_cause: "", past_same_pain_history: "",
+    past_treatment: "서울정형외과에서 물리치료 받음", post_pain_action: "", frequent_movement: "",
+    stance_leg: "", leg_cross: "", sleep_hours: null, sleep_quality: "", stress_level: "", drinking: false,
+    smoking: false, other_notes: "", odi_answers: {}, ndi_answers: {}, quickdash_answers: {}, koos12_answers: {},
+    faam_adl_answers: {}, faam_sports_answers: {}, startback_answers: {},
+    created_at: "2026-09-01T00:00:00Z", updated_at: "2026-09-01T00:00:00Z",
+  } as unknown as IntakeQuestionnaireRow;
+  const a = assessment({ core_note: "코어 불안정" });
+  const s = buildContentSummary({ memberCreatedAt: "2026-09-01T00:00:00Z", intake, assessments: [a], ptLogs: [], today: "2026-12-04" });
+  assert.match(s, /주 호소: 허리 통증/);
+  assert.match(s, /코어 불안정/);
+  assert.doesNotMatch(s, /서울정형외과/);
+  assert.doesNotMatch(s, /과거 치료/);
 });
 
 test("콘텐츠용 요약은 목표 메모 전체를 날짜순으로 적어 바뀐 이력을 보여준다", () => {
