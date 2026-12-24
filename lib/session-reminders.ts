@@ -16,6 +16,10 @@ interface ReminderTarget {
   sessionDate: string;
   sessionHour: number;
   sessionMinute: number;
+  // PT 전 문자의 "{회차}/{총회차}" 용 — entry_type이 'consultation'일 때는 쓰지
+  // 않아 의미 없는 값이 섞여도 무방하다.
+  ordinal: number;
+  totalSessions: number;
 }
 
 /** 내일 날짜의 PT 수업·상담(entry_type='session'|'consultation', status='reserved')
@@ -35,10 +39,17 @@ async function getTomorrowReminderTargets(): Promise<ReminderTarget[]> {
     session_date: string;
     session_hour: number;
     session_minute: number;
+    ordinal: string;
+    total_sessions: string;
   }>(
     `SELECT s.id, s.entry_type, m.name AS member_name, m.phone AS member_phone,
             c.name AS coach_name, c.phone AS coach_phone,
-            s.session_date, s.session_hour, s.session_minute
+            s.session_date, s.session_hour, s.session_minute,
+            (SELECT COUNT(*) FROM class_sessions s2
+             WHERE s2.member_id = s.member_id AND s2.status <> 'cancelled' AND s2.entry_type = 'session'
+               AND (s2.session_date, s2.session_hour) <= (s.session_date, s.session_hour)
+            ) AS ordinal,
+            (SELECT COALESCE(SUM(p.total_sessions), 0) FROM packages p WHERE p.member_id = s.member_id) AS total_sessions
      FROM class_sessions s
      JOIN members m ON m.id = s.member_id
      JOIN coaches c ON c.id = s.coach_id
@@ -59,6 +70,8 @@ async function getTomorrowReminderTargets(): Promise<ReminderTarget[]> {
     sessionDate: r.session_date,
     sessionHour: r.session_hour,
     sessionMinute: r.session_minute,
+    ordinal: Number(r.ordinal),
+    totalSessions: Number(r.total_sessions),
   }));
 }
 
@@ -77,6 +90,8 @@ function buildSessionReminderMessage(target: ReminderTarget, template: string): 
     일: String(day),
     요일: weekday,
     시간: time,
+    회차: String(target.ordinal),
+    총회차: String(target.totalSessions),
     코치: target.coachName,
     코치전화: coachPhone,
   });
