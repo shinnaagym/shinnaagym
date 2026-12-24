@@ -7,7 +7,7 @@ import { listPersonalExercisesByMember } from "@/lib/personal-exercises";
 import { listAssessmentsByMember } from "@/lib/assessments";
 import { getIntakeQuestionnaireByMember } from "@/lib/intake";
 import { listGoalMemosByMember } from "@/lib/goal-memos";
-import { buildRehabSummary } from "@/lib/rehab-summary";
+import { buildBlogContentPrompt, buildRehabSummary, buildReelsContentPrompt } from "@/lib/rehab-summary";
 import { koreaTodayKey } from "@/lib/date";
 import { SummaryCopyBox } from "./summary-copy-box";
 
@@ -35,6 +35,7 @@ export default async function RehabSummaryPage({ params }: { params: Promise<{ i
     notFound();
   }
 
+  const today = koreaTodayKey();
   const summary = buildRehabSummary({
     member: { consultation_note: member.consultation_note, improvement_direction: member.improvement_direction },
     intake,
@@ -42,8 +43,18 @@ export default async function RehabSummaryPage({ params }: { params: Promise<{ i
     ptLogs,
     personalExercises,
     goalMemos,
-    today: koreaTodayKey(),
+    today,
   });
+  const contentInput = {
+    memberCreatedAt: member.created_at,
+    intake,
+    assessments,
+    ptLogs,
+    goalMemos,
+    today,
+  };
+  const blogText = buildBlogContentPrompt(contentInput);
+  const reelsText = buildReelsContentPrompt(contentInput);
 
   return (
     <div className="mx-auto max-w-2xl px-6 py-8">
@@ -56,11 +67,13 @@ export default async function RehabSummaryPage({ params }: { params: Promise<{ i
         </p>
       </div>
 
-      <SummaryCopyBox summary={summary} guideUrl={REHAB_GUIDE_URL} />
+      <SummaryCopyBox summary={summary} blogText={blogText} reelsText={reelsText} guideUrl={REHAB_GUIDE_URL} />
 
       <p className="text-xs text-ink/60 mt-4 leading-relaxed">
-        이름·연락처·추천인은 요약에 넣지 않았지만, 상담 기록·메모처럼 직접 적은 글은 그대로 들어가요. 붙여넣기 전에
-        개인을 알아볼 수 있는 내용이 없는지 한 번 확인해 주세요.
+        &quot;요약 복사&quot;는 이름·연락처·추천인만 빼고 상담 기록·메모 같은 자유 텍스트는 그대로 들어가요 —
+        붙여넣기 전에 개인을 알아볼 수 있는 내용이 없는지 한 번 확인해 주세요. &quot;블로그용 복사&quot;·
+        &quot;릴스용 복사&quot;는 외부에 공개될 콘텐츠용이라 자유 텍스트 메모는 전부 빼고 연령대·운동 목적·통증 추이·
+        운동 기록·목표 변화처럼 구조화된 값만 넣었어요.
       </p>
 
       <Link
