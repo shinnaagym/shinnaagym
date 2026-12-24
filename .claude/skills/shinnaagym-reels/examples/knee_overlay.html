@@ -1,0 +1,88 @@
+<!doctype html><meta charset=utf-8><style>body{margin:0}</style><canvas id=c></canvas><script>
+const BG='#F6F1E7',INK='#16241F',CO='#E2734F',BONE='#FFFDF8',SKIN='#E8DFCD';
+const c=document.getElementById('c'),x=c.getContext('2d');
+const cl=(v,a=0,b=1)=>Math.min(b,Math.max(a,v)),E=v=>{v=cl(v);return v<.5?4*v*v*v:1-Math.pow(-2*v+2,3)/2},p=(t,a,b)=>E((t-a)/(b-a)),mix=(a,b,k)=>a+(b-a)*k;
+const hex=h=>[1,3,5].map(i=>parseInt(h.substr(i,2),16)),mc=(a,b,k)=>{a=hex(a);b=hex(b);return `rgb(${a.map((v,i)=>Math.round(mix(v,b[i],cl(k)))).join()})`};
+function shape(d,f,s=INK,w=9){if(f==SKIN)return;const q=new Path2D(d);if(f){x.fillStyle=f;x.fill(q)}if(s){x.strokeStyle=s;x.lineWidth=w;x.lineJoin=x.lineCap='round';x.stroke(q)}}
+function txt(s,X,Y,z=54,al=1){x.globalAlpha=al;x.fillStyle=INK;x.font=`700 ${z}px Pretendard`;x.textAlign='center';x.fillText(s,X,Y);x.globalAlpha=1}
+// 1. 앞에서 본 오른쪽 무릎: 왼쪽=바깥쪽, 오른쪽=안쪽. 원점=관절선 가운데
+function front(t){
+  const go=p(t,1.75,2.95),wob=Math.sin(t*9)*(1-go)*p(t,.25,.7)*1.0,ang=(7*go+1.1*Math.max(0,wob)+.6*(1-go)*p(t,.3,.8))*Math.PI/180;
+  const press=p(t,2.7,3.05)*(1+.05*Math.sin((t-3)*10)*cl(t-3));
+  const P=[-105,18];
+  const tib=()=>{x.translate(...P);x.rotate(ang);x.translate(-P[0],-P[1])};
+  const T=(X,Y)=>{const a=X-P[0],b=Y-P[1];return[P[0]+a*Math.cos(ang)-b*Math.sin(ang),P[1]+a*Math.sin(ang)+b*Math.cos(ang)]};
+  // 다리 윤곽
+  shape('M-250 -640 C-250 -400 -215 -200 -228 0 L228 0 C215 -200 262 -400 285 -640Z',SKIN,null);
+  x.save();tib();shape('M-228 -20 C-235 160 -250 300 -205 960 L150 960 C215 400 240 160 228 -20Z',SKIN,null);
+  // 종아리뼈, 정강뼈
+  shape('M-196 92 C-232 96 -234 142 -210 168 C-192 300 -186 560 -176 960 L-134 960 C-144 560 -150 300 -156 168 C-140 130 -160 90 -196 92Z',BONE);
+  shape('M-186 34 C-150 22 -60 24 -28 34 L0 14 L28 34 C60 24 150 22 186 34 C206 62 188 116 142 156 C98 210 84 400 76 960 L-86 960 C-92 400 -104 210 -146 156 C-190 116 -206 62 -186 34Z',BONE);x.restore();
+  // 넙다리뼈
+  shape('M-82 -640 C-82 -380 -96 -270 -150 -196 C-204 -150 -212 -60 -176 -22 C-140 8 -62 4 -34 -34 C-18 -62 18 -62 34 -34 C62 4 140 8 176 -22 C212 -60 204 -150 150 -196 C96 -270 82 -380 82 -640Z',BONE);
+  // 인대: 바깥쪽은 팽팽, 안쪽은 느슨하고 얇음
+  const l1=T(-206,120);x.lineCap='round';x.strokeStyle=INK;x.lineWidth=20;x.beginPath();x.moveTo(-194,-104);x.quadraticCurveTo(-226,10,...l1);x.stroke();
+  const m1=T(170,150),sl=28+14*Math.sin(t*9);x.lineWidth=20-9*p(t,.2,.8);x.setLineDash([26,22]);x.beginPath();x.moveTo(194,-104);x.bezierCurveTo(232+sl*(1-go),-30,206-sl*(1-go)*.4+20,60,...m1);x.stroke();x.setLineDash([]);
+  // 부담: 양쪽 -> 바깥쪽으로 이동
+  const inn=p(t,.1,.5),bx=mix(105,-105,go),by=6-Math.sin(go*Math.PI)*64;
+  const blob=(X,Y,r,sq=1)=>{x.fillStyle=CO;x.beginPath();x.ellipse(X,Y,r*sq,r/sq,0,0,7);x.fill()};
+  blob(-105,8,mix(34*inn,74,press),1+.28*press);
+  if(press<.98)blob(bx,by+mix(8,0,go),(34+5*Math.sin(t*9)*(1-go))*inn);
+  // 눌리는 물결
+  for(let i=0;i<2;i++){const k=((t-3)/.8+i*.5);if(t>3&&k>0){const q=k%1;x.globalAlpha=(1-q)*.75;x.strokeStyle=CO;x.lineWidth=9;x.beginPath();x.ellipse(-105,8,92+44*q,58+44*q,0,0,7);x.stroke();x.globalAlpha=1}}
+}
+// 2. 옆에서 본 다리(앞=오른쪽)
+function side(t){
+  const hit=[.15,1.95,2.75],beat=hit.reduce((a,h)=>a+(t>h?Math.exp(-(t-h)*3.2)*Math.sin(cl((t-h)/.5)*Math.PI*.5+0)*1.0:0),0);
+  const on=p(t,1.0,1.75),amp=mix(.35,1,on)*beat;
+  const A=[455,1375],L1=500,L2=560,hipY=430+66*amp,H=[430,hipY];
+  const dx=H[0]-A[0],dy=H[1]-A[1],D=Math.min(Math.hypot(dx,dy),L1+L2-2),a=Math.acos((L1*L1+D*D-L2*L2)/(2*L1*D)),th=Math.atan2(dy,dx)+a;
+  const K=[A[0]+L1*Math.cos(th),A[1]+L1*Math.sin(th)];
+  const fr=(P,Q)=>{const l=Math.hypot(Q[0]-P[0],Q[1]-P[1]),u=[(Q[0]-P[0])/l,(Q[1]-P[1])/l],n=[u[1],-u[0]];return(s,o)=>[P[0]+u[0]*l*s+n[0]*o,P[1]+u[1]*l*s+n[1]*o]};
+  const F=fr(H,K),B=fr(K,A); // +o = 앞쪽
+  const path=(pts,f,s,w=9,close=1)=>{if(f==SKIN)return;if(close&&pts[0].join()==pts[pts.length-1].join())pts=pts.slice(0,-1);const n=pts.length,g=i=>close?pts[(i+n)%n]:pts[cl(i,0,n-1)];x.beginPath();x.moveTo(...pts[0]);for(let i=0;i<(close?n:n-1);i++){const a=g(i-1),b=g(i),c=g(i+1),d=g(i+2);x.bezierCurveTo(b[0]+(c[0]-a[0])/6,b[1]+(c[1]-a[1])/6,c[0]-(d[0]-b[0])/6,c[1]-(d[1]-b[1])/6,c[0],c[1])}if(close)x.closePath();if(f){x.fillStyle=f;x.fill()}if(s){x.strokeStyle=s;x.lineWidth=w;x.lineCap=x.lineJoin='round';x.stroke()}};
+  // 바닥
+  x.strokeStyle=INK;x.lineWidth=9;x.lineCap='round';x.beginPath();x.moveTo(150,1492);x.lineTo(930,1492);x.stroke();
+  // 피부 윤곽
+  path([F(-1,190),F(-.3,190),F(.3,175),F(.75,125),F(1,88),B(.12,82),B(.5,62),B(1,48),B(1,-46),B(.7,-60),B(.35,-160),B(.0,-82),F(.75,-95),F(.3,-150),F(-.3,-190),F(-1,-200)],SKIN,null);
+  path([[A[0]-62,1370],[A[0]-92,1440],[A[0]-90,1486],[A[0]-50,1486],[A[0]+60,1488],[A[0]+190,1488],[A[0]+262,1486],[A[0]+282,1450],[A[0]+180,1420],[A[0]+60,1362]],SKIN,null);
+  // 뼈
+  path([F(0,38),F(.3,30),F(.7,28),F(.87,44),F(1.02,72),F(1.05,-30),F(.93,-62),F(.82,-44),F(.6,-28),F(0,-34)],BONE,INK);
+  path([B(.045,58),B(.1,62),B(.2,30),B(.5,26),B(.8,22),B(.95,30),B(.97,34),B(1,0),B(1,-20),B(.97,-34),B(.6,-24),B(.2,-30),B(.045,-56)],BONE,INK);
+  path([[A[0]-52,1400],[A[0]-70,1450],[A[0]-60,1472],[A[0]-30,1472],[A[0]+60,1474],[A[0]+170,1474],[A[0]+235,1472],[A[0]+240,1452],[A[0]+130,1420],[A[0]+44,1396]],BONE,INK);
+  // 충격 흡수: 근육이 코랄로 물들었다가 빠짐
+  let ab=0,jt=0;for(const h of hit){const q=t-h;if(q>0){if(h<1)jt=p(t,h+.32,h+.55)*(1-p(t,1.15,1.8));else ab=Math.max(ab,p(t,h+.28,h+.5)*(1-.75*p(t,h+.65,h+1.1)))}}
+  const bul=1+.28*ab,mcol=mc(INK,CO,ab);
+  const pt=F(.985,104),dr=on;
+  if(dr>0){x.globalAlpha=cl(dr*1.6);
+    // 힘줄
+    x.strokeStyle=mcol;x.lineWidth=24*dr;x.lineCap='round';
+    x.beginPath();x.moveTo(...F(.74,78));x.lineTo(...pt);x.lineTo(...B(.17,58));x.stroke();
+    x.beginPath();x.moveTo(...B(.56,-58));x.quadraticCurveTo(...B(.8,-44),A[0]-60,1432);x.stroke();
+    // 근육: 허벅지 앞, 종아리
+    const w=dr*bul;path([F(.04,48),F(.2,48+118*w),F(.55,48+108*w),F(.79,80),F(.6,44),F(.3,40),F(.04,48)],mcol,null);
+    path([B(.05,-60),B(.12,-60-104*w),B(.4,-60-96*w),B(.62,-54),B(.45,-36),B(.2,-38),B(.05,-60)],mcol,null);
+    // 결
+    x.strokeStyle=BG;x.globalAlpha=.4*dr;x.lineWidth=5;for(const k of[.35,.65]){path([F(.1,52+14*k),F(.25,48+112*w*k),F(.52,48+100*w*k),F(.74,76)],null,BG,5,0);path([B(.1,-60-12*k),B(.18,-56-90*w*k),B(.38,-56-82*w*k),B(.57,-54)],null,BG,5,0)}
+    x.globalAlpha=1}
+  // 무릎뼈
+  x.fillStyle=BONE;x.strokeStyle=INK;x.lineWidth=9;x.beginPath();x.ellipse(...pt,24,46,Math.atan2(K[1]-H[1],K[0]-H[0])-Math.PI/2,0,7);x.fill();x.stroke();
+  // 관절이 받던 부담
+  if(jt>0){const j=B(.02,2);x.fillStyle=CO;x.beginPath();x.ellipse(j[0],j[1],70*jt,40*jt,.12,0,7);x.fill();
+    const q=((t-.5)/.6)%1;if(t>.5){x.globalAlpha=(1-q)*jt*.8;x.strokeStyle=CO;x.lineWidth=9;x.beginPath();x.ellipse(j[0],j[1],92+90*q,62+80*q,0,0,7);x.stroke();x.globalAlpha=1}}
+  // 바닥에서 올라오는 충격
+  for(const h of hit){const q=(t-h)/.42;if(q>0&&q<1.25){const k=cl(q);const Q=B(1-k*(h<1?.93:.62),h<1?0:-k*40);x.globalAlpha=1-cl((q-1)/.25);x.fillStyle=CO;x.beginPath();x.arc(Q[0],Q[1],34,0,7);x.fill();x.globalAlpha=1}
+    const g=(t-h)/.5;if(g>0&&g<1){x.globalAlpha=1-g;x.strokeStyle=CO;x.lineWidth=10;for(const s of[-1,1]){x.beginPath();x.moveTo(A[0]+80+s*(200+80*g),1472);x.lineTo(A[0]+80+s*(230+150*g),1472-50*g-14);x.stroke()}x.globalAlpha=1}}
+}
+const oc=document.createElement('canvas');
+function pill(s,X,Y,z=50){x.font=`700 ${z}px Pretendard`;const w=x.measureText(s).width+44;x.fillStyle=BG;x.beginPath();x.roundRect(X-w/2,Y-z*.5-18,w,z+34,10);x.fill();txt(s,X,Y+z*.35,z)}
+// 배경 없는 그림: 투명 캔버스 + 크림색 테두리 + 위아래 흐려짐
+function sticker(t,fn,fb){const W=1080,H=960;x.setTransform(1,0,0,1,0,0);x.clearRect(0,0,W,H);fn();x.setTransform(1,0,0,1,0,0);oc.width=W;oc.height=H;const o=oc.getContext('2d');o.drawImage(c,0,0);
+ o.globalCompositeOperation='source-in';o.fillStyle=BG;o.fillRect(0,0,W,H);const m=document.createElement('canvas');m.width=W;m.height=H;m.getContext('2d').drawImage(c,0,0);
+ x.clearRect(0,0,W,H);for(let i=0;i<28;i++)x.drawImage(oc,Math.cos(i/28*6.2832)*11,Math.sin(i/28*6.2832)*11);x.drawImage(m,0,0);
+ x.globalCompositeOperation='destination-in';const g=x.createLinearGradient(0,0,0,H);g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(.12,'#000');if(fb){g.addColorStop(.86,'#000');g.addColorStop(1,'rgba(0,0,0,0)')}x.fillStyle=g;x.fillRect(0,0,W,H);x.globalCompositeOperation='source-over'}
+window.drawT=(k,t)=>{if(c.width!=1080||c.height!=960){c.width=1080;c.height=960}
+ if(k=='o1'){sticker(t,()=>{x.translate(690,430);front(t)},1);pill('바깥쪽',376,545);pill('안쪽',984,545)}
+ else sticker(t,()=>{x.translate(690,925);x.scale(.78,.78);x.translate(-540,-1492);side(t-.1)},0);
+ return c.toDataURL('image/png')};
+</script>
