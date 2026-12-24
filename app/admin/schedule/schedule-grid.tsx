@@ -584,10 +584,9 @@ export function ScheduleGrid({
     return dutyOverridesState[date] ?? null;
   }
 
-  /** 코치의 근무시간 설정 밖인지를 판단한다. 토요일은 코치별 설정이 아니라
-      당직 배정을 따른다 — 그 토요일 당직 코치만 9~15시 근무, 나머지 코치는
-      하루 종일 근무 외 시간으로 취급한다. 공휴일(토요일 제외)은 모든 코치가
-      토요일과 같은 단축 시간(9~15시)으로 근무한다. 평일은 요일별(월~금,
+  /** 코치의 근무시간 설정 밖인지를 판단한다. 토요일·공휴일은 코치별 설정이
+      아니라 당직 배정을 따른다 — 그날 당직 코치만 9~15시 근무, 나머지
+      코치는 하루 종일 근무 외 시간으로 취급한다. 평일은 요일별(월~금,
       0~4)로 다른 시간대를 쓸 수 있고, 설정이 없는 코치는 항상 false(제한 없음). */
   function leavesFor(coachId: number, date: string): CoachLeaveEntry[] {
     return (coachLeaves[date] ?? []).filter((l) => l.coachId === coachId);
@@ -602,12 +601,9 @@ export function ScheduleGrid({
 
     let start: number | undefined;
     let end: number | undefined;
-    if (weekdayIndex === 5) {
+    if (weekdayIndex === 5 || holidayMap[date]) {
       const duty = resolveDuty(date);
       if (!duty || duty.coachId !== coachId) return true;
-      start = SCHEDULE_SATURDAY_HOURS.start;
-      end = SCHEDULE_SATURDAY_HOURS.end;
-    } else if (holidayMap[date]) {
       start = SCHEDULE_SATURDAY_HOURS.start;
       end = SCHEDULE_SATURDAY_HOURS.end;
     } else {
