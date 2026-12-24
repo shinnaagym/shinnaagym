@@ -1,8 +1,8 @@
 // 실행: node --experimental-strip-types --test lib/rehab-summary.test.ts
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildRehabSummary, SUMMARY_LIMITS } from "./rehab-summary.ts";
-import type { AssessmentRow, IntakeQuestionnaireRow, PtLogRow } from "./db.ts";
+import { buildBlogContentPrompt, buildContentSummary, buildRehabSummary, buildReelsContentPrompt, SUMMARY_LIMITS } from "./rehab-summary.ts";
+import type { AssessmentRow, GoalMemoRow, IntakeQuestionnaireRow, PtLogRow } from "./db.ts";
 
 function assessment(over: Partial<AssessmentRow> = {}): AssessmentRow {
   return {
@@ -97,4 +97,65 @@ test("PT 일지는 최근 제한 개수만 상세히 넣는다", () => {
   assert.match(s, new RegExp(`최근 PT 일지 ${SUMMARY_LIMITS.ptLogs}회`));
   assert.match(s, /메모: m15/);
   assert.doesNotMatch(s, /메모: m1\n/);
+});
+
+function goalMemo(createdAt: string, content: string): GoalMemoRow {
+  return { id: Number(createdAt.replace(/-/g, "")), member_id: 7, content, created_at: createdAt };
+}
+
+test("콘텐츠용 요약은 이름·나이·직장 등 개인 식별·민감 정보를 빼고 연령대로만 적는다", () => {
+  const intake = {
+    intake_name: "홍길동", phone: "010-1234-5678", age: 37, exercise_purposes: ["체형 교정"], exercise_purpose_other: "",
+  } as unknown as IntakeQuestionnaireRow;
+  const s = buildContentSummary({
+    memberCreatedAt: "2026-09-01T00:00:00Z", intake, assessments: [], ptLogs: [], today: "2026-12-04",
+  });
+  assert.doesNotMatch(s, /홍길동/);
+  assert.doesNotMatch(s, /010-1234-5678/);
+  assert.doesNotMatch(s, /37세/);
+  assert.match(s, /연령대: 30대/);
+  assert.match(s, /운동 목적: 체형 교정/);
+});
+
+test("콘텐츠용 요약은 수업 시작일을 PT 일지 중 가장 이른 날짜로 잡고 경과 기간을 적는다", () => {
+  const logs = [ptLog("2026-10-15"), ptLog("2026-11-01")];
+  const s = buildContentSummary({
+    memberCreatedAt: "2026-01-01T00:00:00Z", intake: null, assessments: [], ptLogs: logs, today: "2026-12-04",
+  });
+  assert.match(s, /수업 시작일: 2026-10-15 \(1개월 2주째\)/);
+});
+
+test("콘텐츠용 요약은 평가별 통증 유발 동작·NRS를 날짜순으로, 운동 수행 기록을 종목/중량/횟수/RPE로 적는다", () => {
+  const assessments = [
+    assessment({
+      id: 1, evaluated_at: "2026-10-01",
+      pain_triggers: [{ note: "스쿼트 시 무릎 통증", painScale: 6 }],
+      exercise_performance: [{ exercise: "레그프레스", weight: 40, reps: 10, rpe: 6, note: "" }],
+    }),
+    assessment({
+      id: 2, evaluated_at: "2026-11-15",
+      pain_triggers: [{ note: "스쿼트 시 무릎 통증", painScale: 2 }],
+      exercise_performance: [{ exercise: "레그프레스", weight: 60, reps: 10, rpe: 7, note: "" }],
+    }),
+  ];
+  const s = buildContentSummary({ memberCreatedAt: "2026-09-01T00:00:00Z", intake: null, assessments, ptLogs: [], today: "2026-12-04" });
+  assert.ok(s.indexOf("2026-10-01: 스쿼트 시 무릎 통증 6/10") < s.indexOf("2026-11-15: 스쿼트 시 무릎 통증 2/10"));
+  assert.match(s, /레그프레스 40kg × 10회 × RPE 6/);
+  assert.match(s, /레그프레스 60kg × 10회 × RPE 7/);
+});
+
+test("콘텐츠용 요약은 목표 메모 전체를 날짜순으로 적어 바뀐 이력을 보여준다", () => {
+  const goalMemos = [goalMemo("2026-11-20T00:00:00Z", "스쿼트 자세 교정"), goalMemo("2026-10-01T00:00:00Z", "통증 없이 걷기")];
+  const s = buildContentSummary({ memberCreatedAt: "2026-09-01T00:00:00Z", intake: null, assessments: [], ptLogs: [], goalMemos, today: "2026-12-04" });
+  assert.ok(s.indexOf("2026-10-01: 통증 없이 걷기") < s.indexOf("2026-11-20: 스쿼트 자세 교정"));
+});
+
+test("블로그·릴스 프롬프트는 각자의 프리앰블과 콘텐츠 요약을 합친다", () => {
+  const input = { memberCreatedAt: "2026-09-01T00:00:00Z", intake: null, assessments: [], ptLogs: [], today: "2026-12-04" };
+  const blog = buildBlogContentPrompt(input);
+  const reels = buildReelsContentPrompt(input);
+  assert.match(blog, /\[네이버 블로그 초안 작성 요청\]/);
+  assert.match(blog, /서면 동의를 받은 범위 안에서만/);
+  assert.match(reels, /\[인스타그램 릴스 제작 요청\]/);
+  assert.match(reels, /나도 그런데/);
 });
