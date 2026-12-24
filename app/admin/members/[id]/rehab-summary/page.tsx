@@ -7,7 +7,7 @@ import { listPersonalExercisesByMember } from "@/lib/personal-exercises";
 import { listAssessmentsByMember } from "@/lib/assessments";
 import { getIntakeQuestionnaireByMember } from "@/lib/intake";
 import { listGoalMemosByMember } from "@/lib/goal-memos";
-import { buildBlogContentPrompt, buildRehabSummary, buildReelsContentPrompt } from "@/lib/rehab-summary";
+import { buildRehabSummary } from "@/lib/rehab-summary";
 import { koreaTodayKey } from "@/lib/date";
 import { SummaryCopyBox } from "./summary-copy-box";
 
@@ -45,17 +45,6 @@ export default async function RehabSummaryPage({ params }: { params: Promise<{ i
     goalMemos,
     today,
   });
-  const contentInput = {
-    memberCreatedAt: member.created_at,
-    intake,
-    assessments,
-    ptLogs,
-    goalMemos,
-    today,
-  };
-  const blogText = buildBlogContentPrompt(contentInput);
-  const reelsText = buildReelsContentPrompt(contentInput);
-
   return (
     <div className="mx-auto max-w-2xl px-6 py-8">
       <div className="mb-6">
@@ -67,13 +56,11 @@ export default async function RehabSummaryPage({ params }: { params: Promise<{ i
         </p>
       </div>
 
-      <SummaryCopyBox summary={summary} blogText={blogText} reelsText={reelsText} guideUrl={REHAB_GUIDE_URL} />
+      <SummaryCopyBox summary={summary} guideUrl={REHAB_GUIDE_URL} />
 
       <p className="text-xs text-ink/60 mt-4 leading-relaxed">
-        &quot;요약 복사&quot;·&quot;블로그용 복사&quot;·&quot;릴스용 복사&quot; 모두 이름·연락처·추천인은 빼지만,
-        초진 문진·평가·상담 기록 같은 자유 텍스트는 그대로 들어가요 — 붙여넣기 전에 개인을 알아볼 수 있는
-        내용이 없는지 한 번 확인해 주세요. &quot;블로그용 복사&quot;·&quot;릴스용 복사&quot;는 외부에 공개될
-        콘텐츠용이라 나이는 연령대로만 바꾸고, 타 병원·타 센터 이름이 나오기 쉬운 과거 치료 이력은 아예 뺐어요.
+        &quot;요약 복사&quot;는 이름·연락처·추천인만 빼고 상담 기록·메모 같은 자유 텍스트는 그대로 들어가요 —
+        붙여넣기 전에 개인을 알아볼 수 있는 내용이 없는지 한 번 확인해 주세요.
       </p>
 
       <Link

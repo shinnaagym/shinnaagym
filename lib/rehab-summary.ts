@@ -73,15 +73,9 @@ function promLines(src: {
   return out;
 }
 
-function intakeSection(
-  intake: IntakeQuestionnaireRow,
-  opts: { ageAsBracket?: boolean; includePastTreatment?: boolean } = {},
-): string[] {
-  const includePastTreatment = opts.includePastTreatment ?? true;
+function intakeSection(intake: IntakeQuestionnaireRow): string[] {
   const L: string[] = [];
-  if (intake.age != null) {
-    L.push(opts.ageAsBracket ? `- 연령대: ${ageBracket(intake.age)}` : `- 나이: ${intake.age}세`);
-  }
+  if (intake.age != null) L.push(`- 나이: ${intake.age}세`);
   const purposes = [...(intake.exercise_purposes ?? []), clean(intake.exercise_purpose_other)].filter(has);
   if (purposes.length) L.push(`- 운동 목적: ${purposes.join(", ")}`);
   if (has(intake.major_complaint)) L.push(`- 주 호소: ${clean(intake.major_complaint)}`);
@@ -114,7 +108,7 @@ function intakeSection(
   if (has(intake.worsen_factors)) L.push(`- 나빠지는 요인: ${clean(intake.worsen_factors)}`);
   if (has(intake.perceived_cause)) L.push(`- 본인이 생각하는 원인: ${clean(intake.perceived_cause)}`);
   if (has(intake.past_same_pain_history)) L.push(`- 과거 같은 통증: ${clean(intake.past_same_pain_history)}`);
-  if (includePastTreatment && has(intake.past_treatment)) L.push(`- 과거 치료: ${clean(intake.past_treatment)}`);
+  if (has(intake.past_treatment)) L.push(`- 과거 치료: ${clean(intake.past_treatment)}`);
   if (has(intake.post_pain_action)) L.push(`- 통증 후 대처: ${clean(intake.post_pain_action)}`);
   const life = [
     has(intake.frequent_movement) ? `자주 하는 동작 ${clean(intake.frequent_movement)}` : "",
@@ -298,137 +292,6 @@ export function buildIntakeAssessmentSummary(input: {
     for (const a of assessments) out.push(...assessmentSection(a, { includeExercisePerformance: false }));
   }
   return out.join("\n");
-}
-
-// ---- 콘텐츠(블로그·릴스) 작성용 요약 ----
-// AI 운동 추천용 요약(buildRehabSummary)과 같은 초진 문진·평가 내용을 그대로
-// 담되, 외부에 공개될 콘텐츠 소재라 "요약 복사"보다 한 단계 더 가린다:
-// 이름·연락처·추천인은 애초에 이 파일 전체가 다루지 않고, 정확한 나이는
-// 연령대로만 바꾸고, 타 병원·타 센터 이름이 가장 나오기 쉬운 "과거 치료"
-// 항목은 아예 뺀다. 그 밖의 자유 텍스트(주 호소·통증 성격·기타 등)는
-// "요약 복사"와 마찬가지로 그대로 들어가므로, 붙여넣기 전에 직장·거주
-// 지역·가족 같은 내용이 섞여 있지 않은지 사람이 한 번 확인해야 한다.
-
-export interface ContentSummaryInput {
-  /** 회원 등록일(ISO) — PT 일지가 하나도 없을 때 "수업 시작일" 대체용. */
-  memberCreatedAt: string;
-  intake: IntakeQuestionnaireRow | null;
-  assessments: AssessmentRow[];
-  ptLogs: PtLogRow[];
-  goalMemos?: GoalMemoRow[];
-  today: string;
-}
-
-function ageBracket(age: number): string {
-  const bracket = Math.floor(age / 10) * 10;
-  return `${bracket}대`;
-}
-
-/** 두 날짜(YYYY-MM-DD) 사이를 "N개월 M주째" 식으로 대략 표현한다(한 달=30일
-    근사). 콘텐츠용 문구라 정확한 역법 계산보다 읽기 쉬운 쪽을 택했다. */
-function elapsedLabel(startKey: string, todayKey: string): string {
-  const start = new Date(`${startKey}T00:00:00Z`).getTime();
-  const end = new Date(`${todayKey}T00:00:00Z`).getTime();
-  const totalDays = Math.max(0, Math.round((end - start) / 86_400_000));
-  const months = Math.floor(totalDays / 30);
-  const weeks = Math.floor((totalDays % 30) / 7);
-  if (months > 0 && weeks > 0) return `${months}개월 ${weeks}주째`;
-  if (months > 0) return `${months}개월째`;
-  if (weeks > 0) return `${weeks}주째`;
-  return `${totalDays}일째`;
-}
-
-/** 목표 메모 전체를 날짜순(오래된 순)으로 나열해 "목표가 어떻게 바뀌었는지"
-    이력 그대로 보여준다(buildRehabSummary처럼 최근 몇 개만 자르지 않는다). */
-function goalHistoryLines(goalMemos: GoalMemoRow[]): string[] {
-  return [...goalMemos]
-    .filter((g) => has(g.content))
-    .sort((a, b) => dateOf(a.created_at).localeCompare(dateOf(b.created_at)))
-    .map((g) => `- ${dateOf(g.created_at)}: ${clean(g.content)}`);
-}
-
-/** 블로그·릴스 등 콘텐츠 작성 소재로 쓰는 요약문. 이름·연락처·추천인과
-    정확한 나이(연령대로만)는 빼지만, 초진 문진·평가는 "요약 복사"와 같은
-    내용을 그대로 넣는다 — intakeSection/assessmentSection의 자유 텍스트
-    항목도 섞여 들어올 수 있어, 붙여넣기 전 사람이 한 번 확인해야 하는 건
-    "요약 복사"와 같다. 다만 타 병원·타 센터 이름이 가장 나오기 쉬운
-    "과거 치료" 항목만은 명시적으로 뺀다. */
-export function buildContentSummary(input: ContentSummaryInput): string {
-  const out: string[] = [];
-
-  const sessionDates = input.ptLogs.map((l) => dateOf(l.log_date)).sort();
-  const startKey = sessionDates[0] ?? dateOf(input.memberCreatedAt);
-  out.push("■ 회원 정보", `- 수업 시작일: ${startKey} (${elapsedLabel(startKey, input.today)})`);
-
-  if (input.intake) {
-    const intake = intakeSection(input.intake, { ageAsBracket: true, includePastTreatment: false });
-    if (intake.length) {
-      out.push("", `■ 초진 문진 (${dateOf(input.intake.updated_at || input.intake.created_at)})`, ...intake);
-    }
-  }
-
-  const assessments = [...input.assessments].sort((a, b) => assessmentDate(a).localeCompare(assessmentDate(b)));
-  if (assessments.length) {
-    out.push("", `■ 평가 (${assessments.length}건, 날짜순)`);
-    for (const a of assessments) out.push(...assessmentSection(a));
-  }
-
-  const painScalePoints = input.ptLogs
-    .filter((l) => l.pain_scale != null)
-    .map((l) => ({ date: dateOf(l.log_date), v: l.pain_scale as number }));
-  const painTrendLine = trend("통증 척도(NRS) 추이(0~10, 낮을수록 좋음)", painScalePoints, "low");
-  if (painTrendLine) out.push("", "■ 통증 척도(NRS) 추이", painTrendLine);
-
-  const goalLines = goalHistoryLines(input.goalMemos ?? []);
-  if (goalLines.length) out.push("", "■ 목표 변화", ...goalLines);
-
-  return out.join("\n");
-}
-
-const BLOG_CONTENT_PREAMBLE = `[네이버 블로그 초안 작성 요청]
-
-키워드: (직접 입력)
-
-규칙
-- 제목 맨 앞에 키워드를 검색어 그대로(띄어쓰기 포함) 넣을 것
-- 제목에 연관 키워드 1개를 자연스럽게 조합할 것
-- 첫 문단 3줄 안에 키워드를 제목과 같은 표기로 넣을 것
-- 본문에 키워드 4~5회
-- 소제목은 질문형으로
-- 두괄식: 결과를 맨 앞에
-- 분량 2,000~3,000자
-- 최상급 표현("유일하게", "최고") 금지
-- "치료", "완치", "교정됩니다" 금지
-- 본문에 전화번호 넣지 말 것 (상담은 링크로)
-- 외부 링크는 마지막에 1개만
-- 내가 직접 채워야 할 부분은 🔴로 표시할 것
-- 마무리에 주소/영업시간/주차 안내 블록 포함
-
-※ 이 회원님 콘텐츠는 서면 동의를 받은 범위 안에서만 작성할 것`;
-
-const REELS_CONTENT_PREAMBLE = `[인스타그램 릴스 제작 요청]
-
-썸네일, 제목, 자막(시간표), 캡션을 모두 만들어줘.
-
-대본 규칙
-1. 첫 문장은 회원님 얘기가 아니라 보는 사람 얘기로 시작할 것
-2. 3초 안에 "나도 그런데"가 나오게 할 것
-3. 상황 → 무엇을 바꿨나 → 어떤 변화, 세 조각을 다 넣을 것
-4. 보고 나면 손에 쥐는 게 하나 있을 것 (따라 할 수 있는 방법)
-5. 마지막에 저장할 이유를 말해줄 것
-
-형식
-- 썸네일: 2줄, 한 줄 12자 이내
-- 자막: 시간 구간별 표로
-- 캡션: 2,200자 이내, 앞 2~3줄에 후킹
-- 캡션 끝에 위치/영업시간/주차/프로필 링크/전화번호 블록`;
-
-export function buildBlogContentPrompt(input: ContentSummaryInput): string {
-  return `${BLOG_CONTENT_PREAMBLE}\n\n${buildContentSummary(input)}`;
-}
-
-export function buildReelsContentPrompt(input: ContentSummaryInput): string {
-  return `${REELS_CONTENT_PREAMBLE}\n\n${buildContentSummary(input)}`;
 }
 
 /** 붙여넣기용 회원 요약문을 만든다. 데이터가 없는 섹션은 생략한다. */
