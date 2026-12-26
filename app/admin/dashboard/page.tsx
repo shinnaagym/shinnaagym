@@ -397,6 +397,38 @@ function CoachReportSkeleton() {
 async function CoachReportSection({ monthKey }: { monthKey: string }) {
   const coachReports = await getCoachMonthlyReports(monthKey);
 
+  // 코치별 성과 전체를 더한 합계 행 — 재등록율·상담 성공율은 각 코치의
+  // 비율을 평균 내지 않고, 건수를 모두 더한 뒤 다시 나눠 구한다(코치마다
+  // 분모가 달라 단순 평균은 전체 비율과 어긋난다).
+  const totals = coachReports.reduce(
+    (acc, r) => ({
+      memberCount: acc.memberCount + r.memberCount,
+      sessionCount1on1: acc.sessionCount1on1 + r.sessionCount1on1,
+      sessionCount2on1: acc.sessionCount2on1 + r.sessionCount2on1,
+      noShowCount: acc.noShowCount + r.noShowCount,
+      revenue: acc.revenue + r.revenue,
+      reRegisteredCount: acc.reRegisteredCount + r.reRegisteredCount,
+      churnedCount: acc.churnedCount + r.churnedCount,
+      consultationCount: acc.consultationCount + r.consultationCount,
+      consultationSuccessCount: acc.consultationSuccessCount + r.consultationSuccessCount,
+    }),
+    {
+      memberCount: 0,
+      sessionCount1on1: 0,
+      sessionCount2on1: 0,
+      noShowCount: 0,
+      revenue: 0,
+      reRegisteredCount: 0,
+      churnedCount: 0,
+      consultationCount: 0,
+      consultationSuccessCount: 0,
+    },
+  );
+  const reRegistrationDenom = totals.reRegisteredCount + totals.churnedCount;
+  const totalReRegistrationRate = reRegistrationDenom > 0 ? totals.reRegisteredCount / reRegistrationDenom : null;
+  const totalConsultationSuccessRate =
+    totals.consultationCount > 0 ? totals.consultationSuccessCount / totals.consultationCount : null;
+
   return (
     <>
       <p className="text-xs font-medium tracking-[0.1em] text-ink/40 uppercase mb-2">
@@ -404,6 +436,27 @@ async function CoachReportSection({ monthKey }: { monthKey: string }) {
       </p>
       {/* 트레이너별 성과 — 모바일 카드 */}
       <div className="grid gap-3 sm:hidden mb-6">
+        {coachReports.length > 0 && (
+          <div className="rounded-2xl bg-bone/60 border border-line/60 px-4 py-3.5">
+            <div className="flex items-center justify-between mb-2">
+              <span className="font-medium">전체 합계</span>
+              <span className="text-gold-deep font-semibold">
+                {formatWon(totals.revenue)}
+              </span>
+            </div>
+            <div className="grid grid-cols-2 gap-1.5 text-xs text-ink/60">
+              <span>담당 {totals.memberCount}명</span>
+              <span>
+                1:1 {totals.sessionCount1on1}회 · 2:1 {totals.sessionCount2on1}회
+              </span>
+              <span>노쇼 {totals.noShowCount}회</span>
+              <span>재등록율 {formatRate(totalReRegistrationRate)}</span>
+              <span>월 상담수 {totals.consultationCount}명</span>
+              <span>상담 성공 {totals.consultationSuccessCount}명</span>
+              <span>상담 성공율 {formatRate(totalConsultationSuccessRate)}</span>
+            </div>
+          </div>
+        )}
         {coachReports.map((r) => (
           <div
             key={r.coachId}
@@ -487,6 +540,20 @@ async function CoachReportSection({ monthKey }: { monthKey: string }) {
                 <td colSpan={10} className="px-5 py-10 text-center text-ink/40">
                   코치가 없어요.
                 </td>
+              </tr>
+            )}
+            {coachReports.length > 0 && (
+              <tr className="bg-bone/60 font-medium">
+                <td className="px-5 py-3">전체 합계</td>
+                <td className="px-5 py-3 text-ink/70">{totals.memberCount}명</td>
+                <td className="px-5 py-3 text-ink/70">{totals.sessionCount1on1}회</td>
+                <td className="px-5 py-3 text-ink/70">{totals.sessionCount2on1}회</td>
+                <td className="px-5 py-3 text-ink/70">{totals.noShowCount}회</td>
+                <td className="px-5 py-3 text-gold-deep">{formatWon(totals.revenue)}</td>
+                <td className="px-5 py-3 text-ink/70">{formatRate(totalReRegistrationRate)}</td>
+                <td className="px-5 py-3 text-ink/70">{totals.consultationCount}명</td>
+                <td className="px-5 py-3 text-ink/70">{totals.consultationSuccessCount}명</td>
+                <td className="px-5 py-3 text-ink/70">{formatRate(totalConsultationSuccessRate)}</td>
               </tr>
             )}
           </tbody>
