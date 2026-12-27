@@ -7,7 +7,7 @@
  * 눌러서 체크하는 목록(UITable)이 열린다.
  */
 /** 스크립트가 바뀔 때마다 올린다 — 체크 목록·▶ 메뉴에 표시돼서 새 스크립트를 붙였는지 확인할 수 있다. */
-export const WIDGET_SCRIPT_VERSION = "v9";
+export const WIDGET_SCRIPT_VERSION = "v10";
 
 export function widgetScript(origin: string, token: string): string {
   const api = JSON.stringify(`${origin}/api/wedding/widget?t=${token}`);
@@ -16,6 +16,7 @@ export function widgetScript(origin: string, token: string): string {
   const app = JSON.stringify(`${origin.replace(/^https?:\/\//, "webapp://")}/wedding/calendar`);
   return `// 종수진♥️ 오늘 할일·습관 위젯 (Scriptable)
 // 위젯 편집 > Parameter: todo(할일, 기본) / habit(습관) / all(둘 다) / calendar(달력)
+//   지난달 / 다음달: 그 달 달력 (큰 위젯 3개를 겹쳐 '스마트 스택'으로 만들면 위아래로 넘겨 볼 수 있어요)
 // 할일 위젯을 누르면 체크 목록이 열려서, 항목을 눌러 바로 체크할 수 있어요.
 // 달력(calendar)은 홈 화면 위젯 크기에 따라 큰 위젯=한 달, 중간=한 주, 작은=작은 달력으로 그려요.
 // Scriptable에서 ▶로 실행하면 할일·습관 체크 목록이나 달력 미리보기를 골라 볼 수 있어요.
@@ -35,6 +36,12 @@ const rawMode = String(query.mode || args.widgetParameter || "").toLowerCase().r
 // Parameter를 비워두면 홈 화면 위젯은 달력, 잠금화면 위젯은 할일이 기본이다.
 const homeWidget = config.runsInWidget && String(config.widgetFamily || "").startsWith("system");
 let mode = MODES[rawMode] || (homeWidget ? "calendar" : "todo");
+// 달력에서 이번 달 대신 볼 달: 지난달/다음달(prev/next), 또는 숫자(달력-1, 달력+2).
+const OFFSETS = { 지난달: -1, 저번달: -1, 전달: -1, 이전달: -1, prev: -1, last: -1, 다음달: 1, 담달: 1, next: 1 };
+const rawOffset = String(query.mode || args.widgetParameter || "").match(/[+-]\\s*\\d+/);
+let offset = OFFSETS[rawMode] !== undefined ? OFFSETS[rawMode] : rawOffset ? Number(rawOffset[0].replace(/\\s/g, "")) : 0;
+offset = Math.max(-12, Math.min(12, offset)) || 0;
+if (OFFSETS[rawMode] !== undefined || (rawOffset && !MODES[rawMode])) mode = "calendar";
 
 async function load() {
   try {
@@ -304,6 +311,12 @@ function weekdayRow(w, cw, fontSize) {
   }
 }
 
+/** "12월", 올해가 아니면 "2027년 1월" */
+function monthTitle(cal) {
+  const m = Number(cal.month.slice(5)) + "월";
+  return cal.month.slice(0, 4) === cal.today.slice(0, 4) ? m : Number(cal.month.slice(0, 4)) + "년 " + m;
+}
+
 function title(w, text, fontSize) {
   const t = w.addText(text);
   t.font = Font.boldSystemFont(fontSize);
@@ -318,7 +331,7 @@ function drawMonth(w, cal, size) {
   const first = cal.month + "-01";
   const last = new Date(Date.UTC(Number(cal.month.slice(0, 4)), Number(cal.month.slice(5)), 0)).getUTCDate();
   const rows = Math.ceil((dow(first) + last) / 7);
-  title(w, Number(cal.month.slice(5)) + "월", 15);
+  title(w, monthTitle(cal), 15);
   w.addSpacer(4);
   weekdayRow(w, cw, 9);
   const rowH = Math.floor((size.height - pad * 2 - 2 - 22 - 13 - rows) / rows);
@@ -376,7 +389,7 @@ function drawMini(w, cal, size) {
   const first = cal.month + "-01";
   const last = new Date(Date.UTC(Number(cal.month.slice(0, 4)), Number(cal.month.slice(5)), 0)).getUTCDate();
   const rows = Math.ceil((dow(first) + last) / 7);
-  const head = w.addText(Number(cal.month.slice(5)) + "월");
+  const head = w.addText(monthTitle(cal));
   head.font = Font.boldSystemFont(12);
   head.textColor = ORANGE;
   w.addSpacer(2);
@@ -404,7 +417,7 @@ function drawMini(w, cal, size) {
 async function buildCalendarWidget(familyOverride) {
   let cal = null;
   try {
-    const req = new Request(API + "&view=cal");
+    const req = new Request(API + "&view=cal" + (offset ? "&offset=" + offset : ""));
     req.timeoutInterval = 10;
     cal = await req.loadJSON();
   } catch (e) {}
@@ -422,7 +435,8 @@ async function buildCalendarWidget(familyOverride) {
     t.font = Font.systemFont(12);
   } else {
     const size = widgetSize(family);
-    if (family === "systemSmall") drawMini(w, cal, size);
+    // 중간 위젯은 '이번 주'라서, 지난달·다음달이면 그 달 작은 달력으로 그린다.
+    if (family === "systemSmall" || (family === "systemMedium" && offset)) drawMini(w, cal, size);
     else if (family === "systemMedium") drawWeek(w, cal, size);
     else drawMonth(w, cal, size);
   }
@@ -438,6 +452,8 @@ async function pickInApp() {
   a.addAction("◎ 습관 체크 목록");
   a.addAction("📅 달력 미리보기 · 큰 위젯(한 달)");
   a.addAction("📅 달력 미리보기 · 중간 위젯(이번 주)");
+  a.addAction("📅 달력 미리보기 · 지난달");
+  a.addAction("📅 달력 미리보기 · 다음달");
   a.addCancelAction("닫기");
   return await a.presentSheet();
 }
@@ -456,6 +472,10 @@ if (config.runsInWidget) {
     await showChecklist();
   } else if (pick === 2) await (await buildCalendarWidget("systemLarge")).presentLarge();
   else if (pick === 3) await (await buildCalendarWidget("systemMedium")).presentMedium();
+  else if (pick === 4 || pick === 5) {
+    offset = pick === 4 ? -1 : 1;
+    await (await buildCalendarWidget("systemLarge")).presentLarge();
+  }
 }
 Script.complete();
 `;
