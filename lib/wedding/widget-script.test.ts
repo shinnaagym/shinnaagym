@@ -156,3 +156,26 @@ test("Parameter: 대문자·따옴표·띄어쓰기·한글도 달력으로 알�
   assert.equal((await run({ data, cal, family: "systemMedium" })).texts[0], "12월 6일 ~ 12일");
   assert.equal((await run({ data, param: "", family: "accessoryRectangular" })).texts[0], "지피티 식단 사진");
 });
+
+test("달력 지난달·다음달: Parameter로 고르고, 서버에 offset을 보낸다", async () => {
+  const jan = { ...cal, month: "2027-01", from: "2026-12-27" };
+  const next = await run({ data, cal: jan, param: "다음달", family: "systemLarge" });
+  assert.ok(next.requests.some((u) => u.endsWith("&view=cal&offset=1")));
+  assert.equal(next.texts[0], "2027년 1월");
+  const nov = { ...cal, month: "2026-11", from: "2026-11-01" };
+  for (const param of ["지난달", "prev", "달력-1", "Calendar -1"]) {
+    const r = await run({ data, cal: nov, param, family: "systemLarge" });
+    assert.ok(r.requests.some((u) => u.endsWith("&view=cal&offset=-1")), param);
+    assert.equal(r.texts[0], "11월", param);
+  }
+  // 중간 위젯이면 그 달 작은 달력
+  const mid = await run({ data, cal: nov, param: "지난달", family: "systemMedium" });
+  assert.equal(mid.texts[0], "11월");
+  assert.ok(mid.texts.includes("30"));
+  // 이번 달은 offset을 붙이지 않는다
+  assert.ok((await run({ data, cal, param: "달력", family: "systemLarge" })).requests.some((u) => u.endsWith("&view=cal")));
+  // ▶ 메뉴에서 지난달·다음달 미리보기
+  const pv = await run({ data, cal: jan, ...app, alertPick: 5 });
+  assert.equal(pv.presented, "widget");
+  assert.ok(pv.requests.some((u) => u.endsWith("&offset=1")));
+});

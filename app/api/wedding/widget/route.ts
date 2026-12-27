@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { fail, readBody } from "@/lib/wedding/api";
-import { addDays, expandEvents, todayKST, weekday } from "@/lib/wedding/dates";
+import { addDays, addMonths, expandEvents, todayKST, weekday } from "@/lib/wedding/dates";
 import { habitActiveOn } from "@/lib/wedding/habits";
 import { calendarMarks } from "@/lib/wedding/marks";
 import {
@@ -42,9 +42,10 @@ const MARK_COLOR = "#ff9f1c";
  * 홈 화면 달력 위젯용: 이번 달 달력 6주(일요일 시작) 동안의 날짜별 표시 + 일정.
  * 앱의 캘린더 화면(전체 보기)과 같은 내용이다. 할일은 넣지 않는다.
  */
-async function calendarFor() {
+async function calendarFor(offset: number) {
   const today = todayKST();
-  const first = `${today.slice(0, 7)}-01`;
+  const month = addMonths(today.slice(0, 7), offset);
+  const first = `${month}-01`;
   const from = addDays(first, -weekday(first));
   const to = addDays(from, 41);
   const [events, members, ddays, settings, trips] = await Promise.all([
@@ -64,18 +65,21 @@ async function calendarFor() {
     const c = o.event.color ?? color(o.event.ownerId);
     for (let k = o.start < from ? from : o.start; k <= o.end && k <= to; k = addDays(k, 1)) push(k, { t: o.event.title, c });
   }
-  return { today, month: today.slice(0, 7), from, days };
+  return { today, month, from, days };
 }
 
 /**
  * 아이폰 잠금화면 위젯(Scriptable)이 읽어가는 오늘의 할일·습관.
- * ?view=cal 이면 홈 화면 달력 위젯용 이번 달 달력.
+ * ?view=cal 이면 홈 화면 달력 위젯용 이번 달 달력(&offset=-1 지난달, 1 다음달).
  * 로그인 쿠키 대신 개인 비밀 토큰(?t=)으로 그 사람 것과 '우리' 것만 돌려준다.
  */
 export async function GET(req: NextRequest) {
   const memberId = await memberByWidgetToken(req.nextUrl.searchParams.get("t") ?? "");
   if (!memberId) return BAD_TOKEN();
-  if (req.nextUrl.searchParams.get("view") === "cal") return NextResponse.json(await calendarFor(), NO_STORE);
+  if (req.nextUrl.searchParams.get("view") === "cal") {
+    const offset = Math.max(-12, Math.min(12, Math.trunc(Number(req.nextUrl.searchParams.get("offset")) || 0)));
+    return NextResponse.json(await calendarFor(offset), NO_STORE);
+  }
   return NextResponse.json(await todayFor(memberId), NO_STORE);
 }
 

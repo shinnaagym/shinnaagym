@@ -99,6 +99,11 @@ export function WidgetCard({ origin }: { origin: string }) {
               <li>
                 추가한 위젯을 길게 눌러 <b>위젯 편집</b> → Script만 <b>할일 위젯</b>으로 고르면 돼요. Parameter는 비워둬요.
               </li>
+              <li>
+                <b>지난달·다음달</b>도 보려면 큰 위젯을 2개 더 추가해 Parameter에 <code>지난달</code>, <code>다음달</code>을 적고, 위젯을
+                끌어서 이번 달 위젯 위에 겹쳐요. 하나로 합쳐진 위젯(스마트 스택)을 <b>위아래로 쓸어 넘기면</b> 지난달 · 이번 달 · 다음달을 볼 수
+                있어요.
+              </li>
             </ol>
             <p className="mt-1.5 text-[12px] text-[#999]">
               앱 캘린더(전체 보기)처럼 일정·기념일·여행이 보이고, 누르면 앱 캘린더가 열려요. 같은 스크립트를 쓰니 따로 복사할
