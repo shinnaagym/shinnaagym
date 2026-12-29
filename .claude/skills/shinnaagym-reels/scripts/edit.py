@@ -174,6 +174,11 @@ def sfx(P):
     bad("목소리보다 큰 효과음", [f"{r[0]}초" for r in rows if max(r[3:]) > 0])
 
 
+def caption_y(P, j):
+    """자막 세로 위치. 기본은 화면 정가운데, 얼굴을 가리는 자막만 caption_y_at {"번호": y}로 옮긴다"""
+    return P.get("caption_y_at", {}).get(str(j), P.get("caption_y", 890))
+
+
 def compose(P, clean=False):
     """clean=True: 캡컷용(제목·자막·소리 없음)"""
     out, T = new(P["clean"] if clean else P["out"]), total(P)
@@ -211,7 +216,7 @@ def compose(P, clean=False):
             if s >= e:
                 continue
             cmd += ["-i", f"{P['work']}/자막/{j:02}.png"]; n += 1
-            f += f"[x{i}][{n}:v]overlay=0:1350:enable='between(n,{s-lo},{e-lo-1})'[x{i+1}];"
+            f += f"[x{i}][{n}:v]overlay=0:{caption_y(P, j)}:enable='between(n,{s-lo},{e-lo-1})'[x{i+1}];"
             i += 1
         p = f"{P['work']}/토막{'_캡컷' if clean else ''}{k}.mp4"
         parts.append(p)
