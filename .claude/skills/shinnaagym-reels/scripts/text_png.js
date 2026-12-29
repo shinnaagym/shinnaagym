@@ -1,15 +1,15 @@
-// node text_png.js <caption|title> <폴더>  (문구 목록 JSON은 표준입력). 제목의 **강조**는 초록색.
+// node text_png.js <caption|title> <폴더>  (문구 목록 JSON은 표준입력). **강조**는 초록색, !!강조!!는 빨간색(자막에서 조심·부정적인 말).
 const { chromium } = require('playwright'), fs = require('fs'), path = require('path');
 (async () => {
   const [, , kind, dir] = process.argv, L = JSON.parse(fs.readFileSync(0, 'utf8'));
   const css = kind === 'title'
     ? 'font:800 61px/1 Pretendard;letter-spacing:-.025em;background:#FFFFFF;padding:24px 28px 27px;border-radius:12px'
     : 'font:700 62px/1 Pretendard;letter-spacing:-.01em;background:#F6F1E7;padding:21px 30px 23px;border-radius:10px';
-  const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
+  const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/!!(.+?)!!/g, '<i>$1</i>');
   const b = await chromium.launch(), g = await b.newPage({ viewport: { width: 1080, height: 140 } });
   let wide = 0;
   for (let i = 0; i < L.length; i++) {
-    await g.setContent(`<style>body{margin:0;height:140px;display:flex;align-items:center;justify-content:center}span{${css};color:#16241F;white-space:nowrap}b{color:#00A24B;font-weight:inherit}</style><span>${esc(L[i])}</span>`);
+    await g.setContent(`<style>body{margin:0;height:140px;display:flex;align-items:center;justify-content:center}span{${css};color:#16241F;white-space:nowrap}b,i{color:#00A24B;font-weight:inherit;font-style:normal}i{color:#E02020}${kind==='title'?'':'b{color:#008A3E}b,i{font-weight:800}'}</style><span>${esc(L[i])}</span>`);
     await g.evaluate(() => document.fonts.ready);
     if (!i && !(await g.evaluate(() => { const w = f => { const c = document.createElement('canvas').getContext('2d'); c.font = '62px ' + f; return c.measureText('가나다라 abc').width }; return w('Pretendard,monospace') !== w('monospace') || w('Pretendard,serif') !== w('serif') }))) { console.error('Pretendard 글꼴이 없어요. SKILL.md의 준비 항목을 보세요'); process.exit(1) }
     wide = Math.max(wide, await g.evaluate(() => document.querySelector('span').offsetWidth));
