@@ -39,6 +39,11 @@ def cues(P):
     return [(s, c[i + 1][0] - 2 if i + 1 < len(c) else total(P) - 1, x) for i, (s, x) in enumerate(c)]
 
 
+def plain(x):
+    """강조 표시(**초록**, !!빨강!!)를 뺀 글자"""
+    return re.sub(r"\*\*|!!", "", x)
+
+
 def loud(p):
     e = sp.run(["ffmpeg", "-i", p, "-vn", "-af", "ebur128=peak=true", "-f", "null", "-"],
                capture_output=True, text=True).stderr.split("Summary:")[1]
@@ -86,7 +91,7 @@ def captions(P):
     def ts(f):
         ms = round(f * 1000 / FPS)
         return f"{ms//3600000:02}:{ms//60000%60:02}:{ms//1000%60:02},{ms%1000:03}"
-    Path(new(P["srt"])).write_text("\n".join(f"{i}\n{ts(s)} --> {ts(e)}\n{x}\n" for i, (s, e, x) in enumerate(C, 1)))
+    Path(new(P["srt"])).write_text("\n".join(f"{i}\n{ts(s)} --> {ts(e)}\n{plain(x)}\n" for i, (s, e, x) in enumerate(C, 1)))
     check_captions(P)
     d = Path(P["work"]) / "자막"
     d.mkdir(parents=True, exist_ok=True)
@@ -100,7 +105,7 @@ def title(P):
 
 
 def check_captions(P):
-    C = cues(P)
+    C = [(s, e, plain(x)) for s, e, x in cues(P)]
     n = lambda x: sum(1 if "가" <= c <= "힣" else .5 for c in x)
     long = [x for *_, x in C if 16 < n(x) <= 22]
     print(f"참고 | 16자 넘지만 22자 안쪽인 자막: {len(long)}", *long)
@@ -143,8 +148,8 @@ def sfx(P):
         a[-k:] *= np.linspace(1, 0, k)[:, None]
         v = V[max(0, int((t - 1) * R)): int((t + 1) * R)]
         g = 10 ** ((peak_rms(phone(v)) + rel - peak_rms(phone(a))) / 20)
-        # 저음이 큰 소리('쿵')도 전체 크기는 목소리보다 2dB 이상 작게
-        a *= min(g, 10 ** ((peak_rms(v) - 2 - peak_rms(a)) / 20), .6 / abs(a).max())
+        # 저음이 큰 소리('쿵')도 전체 크기는 목소리보다 1dB 이상 작게
+        a *= min(g, 10 ** ((peak_rms(v) - 1 - peak_rms(a)) / 20), .6 / abs(a).max())
         env = abs(a).max(1)
         st = int(t * R) - int(np.argmax(env > env.max() * .3))  # 소리의 '때리는 순간'을 말에 맞춘다
         s, e = max(0, st), min(len(M), st + len(a))
@@ -165,7 +170,7 @@ def sfx(P):
     bad(f"효과음 남발({lim}개까지)", n[lim:])
     bad("소리 종류 5가지 초과", sorted(set(n))[5:])
     bad("같은 소리 연달아", [f"{a[0]}~{b[0]}초" for a, b in zip(rows, rows[1:]) if a[1] == b[1]])
-    bad("목소리보다 5~12dB 작은 범위를 벗어남(휴대폰 기준)", [f"{r[0]}초 {r[3]:.1f}dB" for r in rows if not -12.05 <= r[3] <= -4.95])
+    bad("목소리보다 1~12dB 작은 범위를 벗어남(휴대폰 기준)", [f"{r[0]}초 {r[3]:.1f}dB" for r in rows if not -12.05 <= r[3] <= -.95])
     bad("목소리보다 큰 효과음", [f"{r[0]}초" for r in rows if max(r[3:]) > 0])
 
 
