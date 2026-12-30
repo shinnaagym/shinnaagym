@@ -106,7 +106,7 @@ def captions(P):
 def title(P):
     Path(P["work"]).mkdir(parents=True, exist_ok=True)
     sp.run(["node", HERE / "text_png.js", "title", P["work"], str(zoom(P))], input=json.dumps([P["title"]]), text=True, check=True)
-    ff("-i", P["work"] + "/제목.png", "-vf", f"format=rgba,pad={1080*zoom(P)}:{1920*zoom(P)}:0:{110*zoom(P)}:color=black@0", P["work"] + "/제목_캡컷용.png")
+    ff("-i", P["work"] + "/제목.png", "-vf", f"format=rgba,pad={1080*zoom(P)}:{1920*zoom(P)}:0:{title_y(P)*zoom(P)}:color=black@0", P["work"] + "/제목_캡컷용.png")
 
 
 def check_captions(P):
@@ -179,6 +179,11 @@ def sfx(P):
     bad("목소리보다 큰 효과음", [f"{r[0]}초" for r in rows if max(r[3:]) > 0])
 
 
+def title_y(P):
+    """제목 세로 위치(1080 기준). 휴대폰 시계와 인스타그램 윗부분을 피한 자리(2026-12-30 확정)"""
+    return P.get("title_y", 230)
+
+
 def caption_y(P, j):
     """자막 세로 위치. 기본은 화면 정가운데, 얼굴을 가리는 자막만 caption_y_at {"번호": y}로 옮긴다"""
     return P.get("caption_y_at", {}).get(str(j), P.get("caption_y", 890))
@@ -213,7 +218,8 @@ def compose(P, clean=False):
             i += 1
         if not clean:
             cmd += ["-i", P["work"] + "/제목.png"]; n += 1
-            y = f"'{zoom(P)}*if(lt(n,9),110-260*pow(1-n/9,3),110)'" if lo == 0 else 110 * zoom(P)
+            ty = title_y(P)
+            y = f"'{zoom(P)}*if(lt(n,9),{ty}-{ty+150}*pow(1-n/9,3),{ty})'" if lo == 0 else ty * zoom(P)
             f += f"[x{i}][{n}:v]overlay=0:{y}[x{i+1}];"
             i += 1
         for j, (s, e, _) in enumerate(C):
