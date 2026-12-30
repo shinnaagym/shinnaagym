@@ -29,6 +29,11 @@ def bad(label, items):
     FAIL.extend(items)
 
 
+def zoom(P):
+    """배율: 1080x1920이면 1, 4K(2160x3840)면 프로젝트 파일에 "scale": 2. 좌표는 언제나 1080 기준으로 적는다"""
+    return P.get("scale", 1)
+
+
 def total(P):
     return sum(b - a for a, b in P["audio"])
 
@@ -95,13 +100,13 @@ def captions(P):
     check_captions(P)
     d = Path(P["work"]) / "자막"
     d.mkdir(parents=True, exist_ok=True)
-    sp.run(["node", HERE / "text_png.js", "caption", d], input=json.dumps([x for *_, x in C]), text=True, check=True)
+    sp.run(["node", HERE / "text_png.js", "caption", d, str(zoom(P))], input=json.dumps([x for *_, x in C]), text=True, check=True)
 
 
 def title(P):
     Path(P["work"]).mkdir(parents=True, exist_ok=True)
-    sp.run(["node", HERE / "text_png.js", "title", P["work"]], input=json.dumps([P["title"]]), text=True, check=True)
-    ff("-i", P["work"] + "/제목.png", "-vf", "format=rgba,pad=1080:1920:0:110:color=black@0", P["work"] + "/제목_캡컷용.png")
+    sp.run(["node", HERE / "text_png.js", "title", P["work"], str(zoom(P))], input=json.dumps([P["title"]]), text=True, check=True)
+    ff("-i", P["work"] + "/제목.png", "-vf", f"format=rgba,pad={1080*zoom(P)}:{1920*zoom(P)}:0:{110*zoom(P)}:color=black@0", P["work"] + "/제목_캡컷용.png")
 
 
 def check_captions(P):
@@ -203,12 +208,12 @@ def compose(P, clean=False):
                 continue
             cmd += ["-i", g["file"]]; n += 1
             f += (f"[{n}:v]trim=start_frame={s-g['start']}:end_frame={e-g['start']},settb=1/30,setpts=N,"
-                  f"tpad=start={s-lo}:start_mode=add:color=black@0[g{i}];[x{i}][g{i}]overlay=0:{g['y']}:eof_action=pass:"
+                  f"tpad=start={s-lo}:start_mode=add:color=black@0[g{i}];[x{i}][g{i}]overlay=0:{g['y']*zoom(P)}:eof_action=pass:"
                   f"enable='between(n,{s-lo},{e-lo-1})'[x{i+1}];")
             i += 1
         if not clean:
             cmd += ["-i", P["work"] + "/제목.png"]; n += 1
-            y = "'if(lt(n,9),110-260*pow(1-n/9,3),110)'" if lo == 0 else "110"
+            y = f"'{zoom(P)}*if(lt(n,9),110-260*pow(1-n/9,3),110)'" if lo == 0 else 110 * zoom(P)
             f += f"[x{i}][{n}:v]overlay=0:{y}[x{i+1}];"
             i += 1
         for j, (s, e, _) in enumerate(C):
@@ -216,7 +221,7 @@ def compose(P, clean=False):
             if s >= e:
                 continue
             cmd += ["-i", f"{P['work']}/자막/{j:02}.png"]; n += 1
-            f += f"[x{i}][{n}:v]overlay=0:{caption_y(P, j)}:enable='between(n,{s-lo},{e-lo-1})'[x{i+1}];"
+            f += f"[x{i}][{n}:v]overlay=0:{caption_y(P, j)*zoom(P)}:enable='between(n,{s-lo},{e-lo-1})'[x{i+1}];"
             i += 1
         p = f"{P['work']}/토막{'_캡컷' if clean else ''}{k}.mp4"
         parts.append(p)
