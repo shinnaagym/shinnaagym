@@ -2,6 +2,7 @@
 """세로 영상 편집: python3 edit.py <cut|captions|title|sfx|compose|clean|check> 작업/프로젝트.json
 저장소 맨 위 폴더에서 실행한다. 이미 있는 결과 파일은 덮지 않는다. numpy 필요."""
 import json, math, os, re, subprocess as sp, sys, wave
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import numpy as np
 
@@ -101,6 +102,37 @@ def captions(P):
     d = Path(P["work"]) / "자막"
     d.mkdir(parents=True, exist_ok=True)
     sp.run(["node", HERE / "text_png.js", "caption", d, str(zoom(P))], input=json.dumps([x for *_, x in C]), text=True, check=True)
+    fx_captions(P, C, d)
+
+
+def fx(P):
+    """caption_fx {"자막 번호": [움직임, 강조하는 말이 나오는 완성본 초, 밝은 화면이면 true]}"""
+    return {int(k): v for k, v in P.get("caption_fx", {}).items()}
+
+
+FX_KINDS = ("pop", "slam", "gold", "wave", "spread", "tumble", "grow")
+
+
+def fx_captions(P, C, d):
+    """움직이는 강조 자막을 투명 영상(번호.mov)으로 만든다"""
+    F = fx(P)
+    if not F:
+        return
+    bad("모르는 움직임", [f"{j}:{v[0]}" for j, v in F.items() if v[0] not in FX_KINDS])
+    bad("강조 표시(** 또는 !!)가 없는 움직이는 자막", [j for j in F if plain(C[j][2]) == C[j][2]])
+    bad("강조하는 말이 자막 밖", [j for j, v in F.items() if not C[j][0] - 1 <= v[1] * FPS < C[j][1] - 8])
+    o = sorted(F)
+    bad("같은 움직임 연달아", [f"{a}~{b}" for a, b in zip(o, o[1:]) if F[a][0] == F[b][0]])
+    if FAIL:
+        return
+    data = {j: {"x": C[j][2], "fx": v[0], "at": max(0, round(v[1] - C[j][0] / FPS, 3)), "d": (C[j][1] - C[j][0]) / FPS,
+                "dark": bool(len(v) > 2 and v[2])} for j, v in F.items()}
+    html = d / "강조자막.html"
+    html.write_text((HERE / "caption_fx.html").read_text().replace("__DATA__", json.dumps(data, ensure_ascii=False)))
+    with ThreadPoolExecutor(3) as ex:
+        list(ex.map(lambda j: sp.run(["node", HERE / "render_overlay.js", f"{html}#{zoom(P)}", str(j),
+                                      str(C[j][1] - C[j][0]), d / f"{j:02}.mov"], check=True), F))
+    print("움직이는 강조 자막", len(F), "개")
 
 
 def title(P):
@@ -192,7 +224,7 @@ def caption_y(P, j):
 def compose(P, clean=False):
     """clean=True: 캡컷용(제목·자막·소리 없음)"""
     out, T = new(P["clean"] if clean else P["out"]), total(P)
-    C = [] if clean else cues(P)
+    C, F = [] if clean else cues(P), fx(P)
     half, parts, procs = T // 2, [], []
     for k, (lo, hi) in enumerate([(0, half), (half, T)]):  # 두 토막을 동시에 만든다
         cmd = ["ffmpeg", "-v", "error", "-y", "-i", P["source"]]
@@ -225,6 +257,13 @@ def compose(P, clean=False):
         for j, (s, e, _) in enumerate(C):
             s, e = max(lo, s), min(hi, e)
             if s >= e:
+                continue
+            if j in F:  # 움직이는 강조 자막: 높이 420, 가운데가 보통 자막과 같다
+                cmd += ["-i", f"{P['work']}/자막/{j:02}.mov"]; n += 1
+                f += (f"[{n}:v]trim=start_frame={s-C[j][0]}:end_frame={e-C[j][0]},settb=1/30,setpts=N,"
+                      f"tpad=start={s-lo}:start_mode=add:color=black@0[c{j}];[x{i}][c{j}]overlay=0:{(caption_y(P, j)-140)*zoom(P)}:"
+                      f"eof_action=pass:enable='between(n,{s-lo},{e-lo-1})'[x{i+1}];")
+                i += 1
                 continue
             cmd += ["-i", f"{P['work']}/자막/{j:02}.png"]; n += 1
             f += f"[x{i}][{n}:v]overlay=0:{caption_y(P, j)*zoom(P)}:enable='between(n,{s-lo},{e-lo-1})'[x{i+1}];"
