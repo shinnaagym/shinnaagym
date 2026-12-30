@@ -2,7 +2,7 @@
 // 종류: 소식 | 이벤트 | 후기 | 상식 | 일상.  문구는 표준입력으로 2~3줄. **강조 줄**은 테두리와 같은 색.
 // 네이버 블로그 대표 이미지 1080x1080. 치수는 기존 블로그 썸네일 6장을 재서 맞췄다.
 const { chromium } = require('playwright'), fs = require('fs'), path = require('path');
-const COLOR = { 소식: '#FFDE59', 일상: '#FFDE59', 이벤트: '#FF3131', 후기: '#7ED957', 상식: '#7ED957' };
+const COLOR = { 소식: '#FFDE59', 일상: '#FFDE59', 이벤트: '#FF3131', 후기: '#7ED957', 상식: '#00BF63' };
 (async () => {
   const [, , kind, bg, out, dim = '0.5', pos = '50'] = process.argv, L = fs.readFileSync(0, 'utf8').trim().split('\n'), c = COLOR[kind];
   if (!c || !bg || !out || L.length < 2 || L.length > 3) { console.error('종류(' + Object.keys(COLOR).join(', ') + '), 배경, 결과 이름과 문구 2~3줄이 필요해요'); process.exit(1) }
