@@ -7,7 +7,7 @@
  * 눌러서 체크하는 목록(UITable)이 열린다.
  */
 /** 스크립트가 바뀔 때마다 올린다 — 체크 목록·▶ 메뉴에 표시돼서 새 스크립트를 붙였는지 확인할 수 있다. */
-export const WIDGET_SCRIPT_VERSION = "v10";
+export const WIDGET_SCRIPT_VERSION = "v11";
 
 export function widgetScript(origin: string, token: string): string {
   const api = JSON.stringify(`${origin}/api/wedding/widget?t=${token}`);
@@ -255,7 +255,8 @@ function dayNumber(parent, k, cal, fontSize, circle) {
   } else {
     t = line.addText(label);
     t.font = Font.systemFont(fontSize);
-    t.textColor = dayColor(k);
+    // 공휴일은 일요일처럼 빨간 숫자
+    t.textColor = cal.holidays && cal.holidays[k] ? new Color("#e2553f") : dayColor(k);
     if (!k.startsWith(cal.month)) t.textOpacity = 0.35;
   }
   t.lineLimit = 1;

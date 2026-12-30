@@ -179,3 +179,16 @@ test("달력 지난달·다음달: Parameter로 고르고, 서버에 offset을 �
   assert.equal(pv.presented, "widget");
   assert.ok(pv.requests.some((u) => u.endsWith("&offset=1")));
 });
+
+test("달력: 공휴일 숫자는 빨간색", async () => {
+  const r = await run({ data, cal: { ...cal, holidays: { "2026-12-25": "성탄절" } }, param: "calendar", family: "systemLarge" });
+  const texts: MockNode[] = [];
+  const walk = (n: MockNode) => {
+    if (n.type === "text") texts.push(n);
+    n.children.forEach(walk);
+  };
+  walk(r.widget);
+  const color = (label: string) => texts.find((t) => (t as unknown as { text: string }).text === label)?.props.textColor;
+  assert.notDeepEqual(color("25"), color("24"));
+  assert.deepEqual(color("25"), color("27")); // 27일은 일요일
+});
