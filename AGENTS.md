@@ -14,7 +14,7 @@ This version has breaking changes — APIs, conventions, and file structure may 
   병합한다. "PR 만들어줘" 같은 명시적 요청을 기다리지 않는다.
 - 이미 다른 브랜치에 병합되지 않은 이전 작업이 남아있다면 함께 병합한다.
 - 병합 후에는 Vercel 빌드에 1~2분 정도 걸린다는 점을 사용자에게 안내한다.
-- 영상 편집 지침처럼 홈페이지와 상관없는 파일(`.claude/`, `CLAUDE.md`, `AGENTS.md`, `README.md`)만
+- 영상 편집 지침처럼 홈페이지와 상관없는 파일(`.claude/`, `릴스/`, `CLAUDE.md`, `AGENTS.md`, `README.md`)만
   바뀌면 `vercel.json`의 `ignoreCommand`가 배포를 건너뛴다. 관리자 페이지의 "업데이트 중"
   새로고침도 생기지 않으므로 빌드 시간을 안내하지 않는다. 홈페이지와 상관없는 파일을 새로
   추가하면 이 목록에도 넣는다.
