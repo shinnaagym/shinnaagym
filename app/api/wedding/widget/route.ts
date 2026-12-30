@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { fail, readBody } from "@/lib/wedding/api";
 import { addDays, addMonths, expandEvents, todayKST, weekday } from "@/lib/wedding/dates";
 import { habitActiveOn } from "@/lib/wedding/habits";
+import { holidaysIn } from "@/lib/wedding/holidays";
 import { calendarMarks } from "@/lib/wedding/marks";
 import {
   getSettings,
@@ -37,6 +38,7 @@ async function todayFor(memberId: number) {
 }
 
 const MARK_COLOR = "#ff9f1c";
+const HOLIDAY_COLOR = "#e2553f";
 
 /**
  * 홈 화면 달력 위젯용: 이번 달 달력 6주(일요일 시작) 동안의 날짜별 표시 + 일정.
@@ -59,13 +61,15 @@ async function calendarFor(offset: number) {
     ownerId === null ? US_COLOR : (members.find((m) => m.id === ownerId)?.color ?? "#a0a8b5");
   const days: Record<string, { t: string; c: string; mark?: true }[]> = {};
   const push = (k: string, item: { t: string; c: string; mark?: true }) => (days[k] ??= []).push(item);
+  const holidays = holidaysIn(from, to);
+  for (const [k, name] of holidays) push(k, { t: name, c: HOLIDAY_COLOR, mark: true });
   const marks = calendarMarks({ weddingDate: settings.weddingDate, startDate: settings.startDate, ddays, trips }, from, to);
   for (const [k, list] of marks) for (const t of list) push(k, { t, c: MARK_COLOR, mark: true });
   for (const o of expandEvents(events, from, to)) {
     const c = o.event.color ?? color(o.event.ownerId);
     for (let k = o.start < from ? from : o.start; k <= o.end && k <= to; k = addDays(k, 1)) push(k, { t: o.event.title, c });
   }
-  return { today, month, from, days };
+  return { today, month, from, days, holidays: Object.fromEntries(holidays) };
 }
 
 /**

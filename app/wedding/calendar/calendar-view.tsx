@@ -17,6 +17,7 @@ import {
   weekday,
 } from "@/lib/wedding/dates";
 import { habitActiveOn, habitStreak } from "@/lib/wedding/habits";
+import { holidaysIn } from "@/lib/wedding/holidays";
 import { calendarMarks } from "@/lib/wedding/marks";
 import { MonthWheelSheet } from "../month-wheel";
 import {
@@ -212,6 +213,8 @@ export function CalendarView({
   const habitsOn = (k: string) => visibleHabits.filter((h) => habitActiveOn(h, k));
   const occurrences = useMemo(() => expandEvents(visible, gridStart, gridEnd), [visible, gridStart, gridEnd]);
 
+  // 법정공휴일(대체공휴일 포함)은 빨간 숫자 + 이름.
+  const holidays = useMemo(() => holidaysIn(gridStart, gridEnd), [gridStart, gridEnd]);
   // 기념일(디데이)과 결혼식도 달력에 함께 표시한다.
   const marks = useMemo(
     () => calendarMarks({ weddingDate, startDate, ddays, trips }, gridStart, gridEnd),
@@ -471,7 +474,8 @@ export function CalendarView({
             const habitDoneCount = cellHabits.filter((h) => isHabitDone(h, key)).length;
             const mark = todoMode ? undefined : marks.get(key);
             // 칸에 들어가는 줄 수(약 4줄)를 일정 → 할일 → 습관 순서로 나눠 쓴다.
-            const rows = 4 - (mark ? 1 : 0) - (cellHabits.length ? 1 : 0);
+            const holiday = holidays.get(key);
+            const rows = 4 - (mark ? 1 : 0) - (holiday ? 1 : 0) - (cellHabits.length ? 1 : 0);
             const shownEvents = items.slice(0, rows);
             const shownTodos = cellTodos.slice(0, Math.max(0, rows - shownEvents.length));
             const hidden = items.length + cellTodos.length - shownEvents.length - shownTodos.length;
@@ -491,7 +495,7 @@ export function CalendarView({
                 <span className="flex items-center justify-center gap-px">
                   <span
                     className={`grid h-6 w-6 shrink-0 place-items-center rounded-full text-[13px] ${
-                      isToday ? "bg-[#ff9f1c] font-bold text-white" : dow === 0 ? "text-[#e2553f]" : dow === 6 ? "text-[#3a8ee6]" : ""
+                      isToday ? "bg-[#ff9f1c] font-bold text-white" : dow === 0 || holiday ? "text-[#e2553f]" : dow === 6 ? "text-[#3a8ee6]" : ""
                     }`}
                   >
                     {Number(key.slice(8))}
@@ -501,6 +505,7 @@ export function CalendarView({
                     {lunarLabel(key)}
                   </span>
                 </span>
+                {holiday && <span className="truncate px-0.5 text-[10px] leading-4 text-[#e2553f]">{holiday}</span>}
                 {mark && <span className="truncate px-0.5 text-[10px] leading-4 text-[#ff9f1c]">{mark[0]}</span>}
                 {shownEvents.map((o) => (
                   <span
@@ -508,7 +513,7 @@ export function CalendarView({
                     className={`mt-0.5 rounded px-1 text-[10px] text-white ${
                       // 그날 일정이 하나뿐이면 이름이 다 보이도록 줄바꿈(칸 높이만큼)
                       items.length === 1 && cellTodos.length === 0 && cellHabits.length === 0
-                        ? `break-all py-px leading-[13px] ${mark ? "line-clamp-3" : "line-clamp-4"}`
+                        ? `break-all py-px leading-[13px] ${mark && holiday ? "line-clamp-2" : mark || holiday ? "line-clamp-3" : "line-clamp-4"}`
                         : "truncate leading-4"
                     }`}
                     style={{ background: o.event.color ?? ownerColor(o.event.ownerId, members) }}
@@ -550,6 +555,7 @@ export function CalendarView({
         <div className="mb-3 flex items-center justify-between border-b border-[#eee] pb-2.5">
           <h2 className="text-[17px] font-bold">
             {formatLongDate(selected)}
+            {holidays.get(selected) && <span className="ml-1 text-[#e2553f]">· {holidays.get(selected)}</span>}
             {selected === today && <span className="ml-1 text-[#ff9f1c]">· 오늘</span>}
           </h2>
           <button type="button" onClick={openAdd} className="text-[14px] font-semibold text-[#ff9f1c]">
