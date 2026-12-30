@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>영상 피드백</title>
+<link rel="icon" href="data:,">
+<style>
+:root{--paper:#F6F1E7;--ink:#16241F;--coral:#E2734F;--card:#FFFDF8;--line:#D9CFB8;--sub:#5B665F}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0}
+body{background:var(--paper);color:var(--ink);font:16px/1.5 Pretendard,"Apple SD Gothic Neo",sans-serif;display:grid;grid-template-columns:minmax(0,1fr) 380px}
+button,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;background:none;border:1px solid var(--line);border-radius:8px;padding:6px 12px}
+button:hover{border-color:var(--ink)}
+:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+main{display:flex;flex-direction:column;gap:14px;padding:20px 24px;height:100vh;min-width:0}
+header{display:flex;gap:12px;align-items:center}
+h1,h2{font-size:18px;margin:0;white-space:nowrap}
+select{flex:1;min-width:0;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card)}
+.stage{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;text-align:center}
+video{max-width:100%;max-height:100%;height:100%;border-radius:8px;background:var(--ink)}
+.track{position:relative;height:18px;margin:0 8px;border-bottom:2px solid var(--line)}
+.track button{position:absolute;bottom:-7px;width:12px;height:12px;margin-left:-6px;padding:0;border-radius:50%;border:2px solid var(--paper);background:var(--coral)}
+.track button.done{background:var(--sub)}
+form{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center}
+.time{font-weight:700;font-variant-numeric:tabular-nums;min-width:52px;text-align:center}
+textarea{width:100%;resize:none;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--card)}
+.primary{background:var(--coral);border-color:var(--coral);font-weight:700;padding:10px 20px}
+.hint{margin:0;color:var(--sub);font-size:14px}
+aside{border-left:1px solid var(--line);background:var(--card);height:100vh;display:flex;flex-direction:column;min-width:0}
+.top{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:20px;border-bottom:1px solid var(--line)}
+.list{overflow:auto;flex:1;padding:0 20px 20px}
+h3{font-size:14px;color:var(--sub);margin:20px 0 4px}
+ul{list-style:none;margin:0;padding:0}
+li{border-bottom:1px solid var(--line);padding:12px 0}
+.go{display:grid;grid-template-columns:52px 1fr;width:100%;border:0;border-radius:4px;padding:0;text-align:left}
+.go:hover .memo{text-decoration:underline;text-underline-offset:4px}
+.memo{white-space:pre-wrap;overflow-wrap:anywhere}
+.go b{font-variant-numeric:tabular-nums}
+.meta{margin:4px 0 0 52px;font-size:14px;color:var(--sub);overflow-wrap:anywhere}
+.meta button{border:0;padding:2px 0;margin-right:14px;color:var(--sub);text-decoration:underline;text-underline-offset:3px}
+.meta button:hover{color:var(--ink)}
+.edit{margin-top:4px}
+#msg{position:fixed;left:24px;bottom:20px;max-width:560px;background:var(--ink);color:var(--paper);padding:12px 16px;border-radius:8px}
+@media(max-width:860px){body{display:block}main{height:auto}.stage{height:56vh;flex:none}aside{height:auto;border-left:0;border-top:1px solid var(--line)}}
+</style>
+</head>
+<body>
+<main>
+  <header><h1>영상 피드백</h1><select id="pick" aria-label="영상 고르기"></select></header>
+  <div class="stage"><video id="v" controls playsinline preload="metadata"></video><p id="empty" hidden></p></div>
+  <div class="track" id="track"></div>
+  <form id="form">
+    <span class="time" id="at">0:00</span>
+    <textarea id="memo" rows="2" aria-label="메모" placeholder="고칠 곳을 적어 주세요"></textarea>
+    <button class="primary">저장</button>
+  </form>
+  <p class="hint">메모 칸을 누르면 영상이 멈추고 그 시간이 붙어요. Enter 저장, Shift+Enter 줄바꿈, 스페이스 재생·멈춤, ←→ 3초 이동</p>
+</main>
+<aside>
+  <div class="top"><h2 id="count">피드백</h2><button id="copy" type="button">남은 피드백 복사</button></div>
+  <div class="list" id="list"></div>
+</aside>
+<div id="msg" role="status" hidden></div>
+<script>
+const $=id=>document.getElementById(id), v=$('v'), memo=$('memo');
+let state={videos:[],feedback:[]}, cur=null, held=null, editing=null, last='', timer;
+const tc=s=>{s=Math.floor(s||0);const h=Math.floor(s/3600),m=Math.floor(s/60)%60,p=n=>String(n).padStart(2,'0');return h?`${h}:${p(m)}:${p(s%60)}`:`${m}:${p(s%60)}`};
+const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e};
+function say(text){$('msg').textContent=text;$('msg').hidden=false;clearTimeout(timer);timer=setTimeout(()=>$('msg').hidden=true,5000)}
+async function api(path,method,body){
+  let r;
+  try{r=await fetch(path,{method,headers:{'Content-Type':'application/json'},body:body&&JSON.stringify(body)})}
+  catch{throw new Error('리뷰 페이지가 꺼져 있어요. 다시 열어 주세요. 쓰던 메모는 지워지지 않았어요.')}
+  const d=await r.json(); if(!r.ok) throw new Error(d.error); return d;
+}
+const run=f=>async(...a)=>{try{await f(...a)}catch(e){say(e.message)}};
+async function load(){
+  const s=await api('/api/state','GET'), text=JSON.stringify(s);
+  if(text===last) return;
+  last=text; state=s;
+  if(!cur||!s.videos.includes(cur)) show(s.videos[0]||null);
+  render();
+}
+function show(name){
+  cur=name; held=null; $('at').textContent='0:00';
+  if(name) v.src='/video/'+encodeURIComponent(name); else v.removeAttribute('src');
+  v.hidden=!name; $('empty').hidden=!!name;
+  $('empty').textContent='컨펌본 폴더에 영상을 넣으면 여기에 나타나요.';
+}
+v.addEventListener('error',()=>{if(!cur)return;v.hidden=true;$('empty').hidden=false;$('empty').textContent='이 브라우저에서 재생할 수 없는 영상이에요. Safari로 열거나 mp4(H.264)로 바꿔 주세요.'});
+function seek(sec){
+  held=null; v.pause();
+  const go=()=>{v.currentTime=sec;$('at').textContent=tc(sec)};
+  v.readyState?go():v.addEventListener('loadedmetadata',go,{once:true});
+}
+function openAt(video,sec){
+  if(video!==cur){if(!state.videos.includes(video)) return say(video+' 파일이 컨펌본 폴더에 없어요.');show(video);render()}
+  seek(sec);
+}
+function row(i,sec,here){
+  const li=el('li');
+  if(editing===i.id){
+    const t=el('textarea','edit');t.value=i.memo;t.rows=3;t.setAttribute('aria-label','메모 고치기');
+    const save=run(async()=>{await api('/api/feedback/'+i.id,'PATCH',{memo:t.value});editing=null;last='';await load()});
+    t.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229){e.preventDefault();save()}if(e.key==='Escape'){editing=null;render()}};
+    const m=el('div','meta');const a=el('button','','저장'),b=el('button','','취소');a.onclick=save;b.onclick=()=>{editing=null;render()};
+    m.append(a,b);li.append(t,m);setTimeout(()=>t.focus());return li;
+  }
+  const go=el('button','go');go.append(el('b','',tc(sec)),el('span','memo',(i.done?'✓ ':'')+i.memo));
+  go.onclick=()=>openAt(here,sec);li.append(go);
+  if(i.done) li.append(el('div','meta',(i.note?i.note+' · ':'')+(here===i.fixed_in?i.video+' '+i.timecode+'에 남긴 메모':i.fixed_in+'에 반영')));
+  const m=el('div','meta');
+  if(i.done){const b=el('button','','다시 고쳐야 해요');b.onclick=run(async()=>{await api('/api/feedback/'+i.id,'PATCH',{reopen:true});await load()});m.append(b)}
+  else{
+    const a=el('button','','고치기'),b=el('button','','지우기');
+    a.onclick=()=>{editing=i.id;render()};
+    b.onclick=run(async()=>{if(confirm('이 메모를 지울까요?\n\n'+i.memo)){await api('/api/feedback/'+i.id,'DELETE');await load()}});
+    m.append(a,b);
+  }
+  li.append(m);return li;
+}
+function render(){
+  const pick=$('pick'), left=n=>state.feedback.filter(i=>i.video===n&&!i.done).length;
+  pick.replaceChildren(...state.videos.map(n=>{const o=el('option','',n+(left(n)?` (남은 피드백 ${left(n)})`:''));o.value=n;return o}));
+  if(cur) pick.value=cur;
+  const open=state.feedback.filter(i=>!i.done);
+  $('count').textContent=`남은 피드백 ${open.length}개`;$('copy').disabled=!open.length;
+  marks();
+  if(editing&&document.activeElement?.classList.contains('edit')) return; // 고치는 중에는 다시 그리지 않기
+  const by=(a,b)=>a[1]-b[1];
+  const mine=state.feedback.filter(i=>i.video===cur&&!i.done).map(i=>[i,i.time,cur]).sort(by);
+  const fixed=state.feedback.filter(i=>i.done&&i.fixed_in===cur).map(i=>[i,i.fixed_time??i.time,cur]).sort(by);
+  const past=state.feedback.filter(i=>i.done&&i.video===cur).map(i=>[i,i.time,cur]).sort(by);
+  const other=open.filter(i=>i.video!==cur).map(i=>[i,i.time,i.video]);
+  const out=[], add=(title,rows)=>{if(rows.length){const u=el('ul');u.append(...rows.map(r=>row(...r)));out.push(el('h3','',title),u)}};
+  add('고칠 곳',mine);add('이 버전에서 반영했어요. 확인해 주세요',fixed);add('다음 버전에 반영됨',past);
+  for(const n of new Set(other.map(r=>r[2]))) add('다른 영상: '+n,other.filter(r=>r[2]===n));
+  if(!out.length) out.push(el('p','hint','아직 피드백이 없어요. 영상을 보다가 고칠 곳에서 멈추고 메모를 적어 주세요.'));
+  $('list').replaceChildren(...out);
+}
+function marks(){
+  const d=v.duration, all=!isFinite(d)?[]:state.feedback.flatMap(i=>i.video===cur&&!i.done?[[i,i.time]]:i.done&&i.fixed_in===cur?[[i,i.fixed_time??i.time]]:[]);
+  $('track').replaceChildren(...all.map(([i,t])=>{const b=el('button',i.done?'done':'');b.type='button';b.style.left=Math.min(t/d*100,100)+'%';b.title=tc(t)+' '+i.memo;b.setAttribute('aria-label',b.title);b.onclick=()=>seek(t);return b}));
+}
+v.addEventListener('loadedmetadata',marks);
+v.addEventListener('timeupdate',()=>{if(held===null)$('at').textContent=tc(v.currentTime)});
+v.addEventListener('seeked',()=>{if(held!==null)held=v.currentTime;$('at').textContent=tc(v.currentTime)});
+v.addEventListener('play',()=>{held=null});
+const hold=()=>{if(held===null){v.pause();held=v.currentTime;$('at').textContent=tc(held)}};
+memo.addEventListener('focus',hold);memo.addEventListener('input',hold);
+memo.addEventListener('keydown',e=>{ // 한글 조합 중 Enter는 저장으로 보지 않기
+  if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229){e.preventDefault();$('form').requestSubmit()}
+  if(e.key==='Escape') memo.blur();
+});
+let saving=false;
+$('form').onsubmit=run(async e=>{
+  e.preventDefault();
+  if(saving) return;
+  if(!cur) throw new Error('먼저 컨펌본 폴더에 영상을 넣어 주세요.');
+  if(!memo.value.trim()) throw new Error('메모를 적어 주세요.');
+  saving=true;
+  try{await api('/api/feedback','POST',{video:cur,time:held??v.currentTime,memo:memo.value});memo.value='';held=null;memo.blur();await load()}
+  finally{saving=false}
+});
+$('pick').onchange=e=>{show(e.target.value);render();e.target.blur()};
+$('copy').onclick=run(async()=>{
+  const open=state.feedback.filter(i=>!i.done).sort((a,b)=>a.video.localeCompare(b.video)||a.time-b.time);
+  await navigator.clipboard.writeText('피드백 반영해줘\n\n'+open.map(i=>`- [${i.id}] ${i.video} ${i.timecode} ${i.memo}`).join('\n'));
+  say('복사했어요. 클로드 대화창에 붙여 넣으세요.');
+});
+document.addEventListener('keydown',e=>{
+  if(!cur||e.metaKey||e.ctrlKey||e.altKey||e.target.closest('textarea,select,button,video')) return;
+  if(e.key===' '){e.preventDefault();v.paused?v.play():v.pause()}
+  if(e.key==='ArrowLeft') v.currentTime=Math.max(0,v.currentTime-3);
+  if(e.key==='ArrowRight') v.currentTime+=3;
+});
+run(load)();
+setInterval(()=>load().catch(()=>{}),3000); // 클로드가 체크하면 새로고침 없이 보인다
+</script>
+</body>
+</html>
