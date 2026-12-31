@@ -527,6 +527,10 @@ function DutyCalendar({
   initialPromoPosts: PromoPostMap;
 }) {
   const holidaySet = useMemo(() => new Set(holidays.map((h) => h.holiday_date)), [holidays]);
+  const closedHolidaySet = useMemo(
+    () => new Set(holidays.filter((h) => h.closed).map((h) => h.holiday_date)),
+    [holidays],
+  );
   const [month, setMonth] = useState(initialMonth);
   const [overrides, setOverrides] = useState<DutyOverrideMap>(initialOverrides);
   const [blockedDays, setBlockedDays] = useState<BlockedDayMap>(initialBlockedDays);
@@ -697,7 +701,8 @@ function DutyCalendar({
         {days.map((d) => {
           const isSaturday = calendarWeekdayOf(d) === 5;
           const isHoliday = holidaySet.has(d);
-          const isDutyDay = isSaturday || isHoliday;
+          const isClosedHoliday = closedHolidaySet.has(d);
+          const isDutyDay = (isSaturday || isHoliday) && !isClosedHoliday;
           const dayNum = Number(d.split("-")[2]);
           const duty = overrides[d];
           const blockedToday = blockedDays[d] ?? [];
@@ -708,12 +713,19 @@ function DutyCalendar({
               key={d}
               className={[
                 "rounded-lg border p-1.5 min-h-[62px] flex flex-col gap-1",
-                isDutyDay ? "border-coral/30 bg-coral/[0.03]" : "border-line/50",
+                isClosedHoliday
+                  ? "border-line/50 bg-ink/[0.03]"
+                  : isDutyDay
+                    ? "border-coral/30 bg-coral/[0.03]"
+                    : "border-line/50",
               ].join(" ")}
             >
               <span className="text-[11px] text-ink/50">
                 {dayNum}
-                {isHoliday && !isSaturday && <span className="text-coral ml-0.5">공휴일</span>}
+                {isClosedHoliday && <span className="text-ink/40 ml-0.5">휴무</span>}
+                {isHoliday && !isSaturday && !isClosedHoliday && (
+                  <span className="text-coral ml-0.5">공휴일</span>
+                )}
               </span>
               {isDutyDay && (
                 <select
@@ -936,6 +948,7 @@ export function SettingsView({
   const [newCoachPhone, setNewCoachPhone] = useState("");
   const [newHolidayDate, setNewHolidayDate] = useState("");
   const [newHolidayName, setNewHolidayName] = useState("");
+  const [newHolidayClosed, setNewHolidayClosed] = useState(false);
   const [recurringEvents, setRecurringEvents] = useState(initialRecurringEvents);
   const [newEventName, setNewEventName] = useState("");
   const [newEventCycle, setNewEventCycle] = useState<RecurringEventCycle>("monthly");
@@ -1057,7 +1070,11 @@ export function SettingsView({
     const res = await fetch("/api/admin/holidays", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ date: newHolidayDate, name: newHolidayName.trim() }),
+      body: JSON.stringify({
+        date: newHolidayDate,
+        name: newHolidayName.trim(),
+        closed: newHolidayClosed,
+      }),
     });
     if (!res.ok) {
       const data = await res.json().catch(() => ({}));
@@ -1065,17 +1082,37 @@ export function SettingsView({
       return;
     }
     setHolidays((prev) =>
-      [...prev.filter((h) => h.holiday_date !== newHolidayDate), { holiday_date: newHolidayDate, name: newHolidayName.trim() }].sort(
-        (a, b) => a.holiday_date.localeCompare(b.holiday_date),
-      ),
+      [
+        ...prev.filter((h) => h.holiday_date !== newHolidayDate),
+        { holiday_date: newHolidayDate, name: newHolidayName.trim(), closed: newHolidayClosed },
+      ].sort((a, b) => a.holiday_date.localeCompare(b.holiday_date)),
     );
     setNewHolidayDate("");
     setNewHolidayName("");
+    setNewHolidayClosed(false);
   }
 
   async function removeHoliday(date: string) {
     await fetch(`/api/admin/holidays?date=${date}`, { method: "DELETE" });
     setHolidays((prev) => prev.filter((h) => h.holiday_date !== date));
+  }
+
+  async function toggleHolidayClosed(h: HolidayRow) {
+    const closed = !h.closed;
+    setHolidays((prev) =>
+      prev.map((row) => (row.holiday_date === h.holiday_date ? { ...row, closed } : row)),
+    );
+    const res = await fetch("/api/admin/holidays", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ date: h.holiday_date, name: h.name, closed }),
+    });
+    if (!res.ok) {
+      setHolidays((prev) =>
+        prev.map((row) => (row.holiday_date === h.holiday_date ? { ...row, closed: h.closed } : row)),
+      );
+      setError("공휴일 수정에 실패했습니다.");
+    }
   }
 
   async function addRecurringEvent() {
@@ -1330,26 +1367,38 @@ export function SettingsView({
       <section id="holidays" className="rounded-2xl bg-white border border-line/60 shadow-sm p-6">
         <h2 className="font-display text-lg mb-1">공휴일 관리</h2>
         <p className="text-xs text-ink/50 mb-4">
-          토요일과 동일하게 9~15시로 단축 운영되는 날입니다. 2026년 공휴일이 기본으로
-          들어있지만, 설날·부처님오신날·추석처럼 음력 기반 날짜는 추정치이니 정확한 날짜로
-          확인 후 조정해주세요.
+          기본은 토요일과 동일하게 9~15시로 단축 운영되는 날입니다. &quot;완전 휴무&quot;를
+          체크하면 그날은 일요일처럼 아예 영업하지 않아요(설날·추석 연휴는 기본 체크되어
+          있어요). 2026·2027년 공휴일이 기본으로 들어있지만, 설날·부처님오신날·추석처럼
+          음력 기반 날짜는 추정치이니 정확한 날짜로 확인 후 조정해주세요.
         </p>
         <div className="divide-y divide-line/50 max-h-64 overflow-y-auto">
           {holidays.map((h) => (
-            <div key={h.holiday_date} className="flex items-center justify-between py-2 text-sm">
-              <span>
+            <div key={h.holiday_date} className="flex items-center justify-between py-2 text-sm gap-2">
+              <span className="min-w-0 truncate">
                 {h.holiday_date} · {h.name}
               </span>
-              <button
-                onClick={() => removeHoliday(h.holiday_date)}
-                className="text-xs text-red-400 hover:underline"
-              >
-                삭제
-              </button>
+              <span className="flex items-center gap-3 shrink-0">
+                <label className="flex items-center gap-1.5 text-xs text-ink/60">
+                  <input
+                    type="checkbox"
+                    checked={h.closed}
+                    onChange={() => toggleHolidayClosed(h)}
+                    className="accent-coral"
+                  />
+                  완전 휴무
+                </label>
+                <button
+                  onClick={() => removeHoliday(h.holiday_date)}
+                  className="text-xs text-red-400 hover:underline"
+                >
+                  삭제
+                </button>
+              </span>
             </div>
           ))}
         </div>
-        <div className="flex flex-col sm:flex-row sm:flex-wrap gap-2 mt-4">
+        <div className="flex flex-col sm:flex-row sm:flex-wrap gap-2 mt-4 items-stretch sm:items-center">
           <input
             type="date"
             value={newHolidayDate}
@@ -1362,6 +1411,15 @@ export function SettingsView({
             placeholder="이름 (예: 대체공휴일)"
             className="flex-1 min-w-0 sm:min-w-[140px] rounded-lg border border-line px-3.5 py-2 text-sm outline-none focus:border-coral"
           />
+          <label className="flex items-center gap-1.5 text-xs text-ink/60 shrink-0 px-1">
+            <input
+              type="checkbox"
+              checked={newHolidayClosed}
+              onChange={(e) => setNewHolidayClosed(e.target.checked)}
+              className="accent-coral"
+            />
+            완전 휴무
+          </label>
           <button
             onClick={addHoliday}
             className="shrink-0 whitespace-nowrap rounded-full bg-ink text-white px-4 py-2 text-sm hover:bg-coral transition"
