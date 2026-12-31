@@ -8,9 +8,8 @@ import {
   listMembers,
   listSavings,
   savingsTotals,
-  usOutflowBetween,
 } from "@/lib/wedding/store";
-import { dateAccountBalance, isDateDeposit, monthSummary } from "@/lib/wedding/summary";
+import { livingAllowances, monthSummary } from "@/lib/wedding/summary";
 import { BottomNav } from "../ui";
 import { MoneyView, type MoneyTab } from "./money-view";
 
@@ -37,10 +36,6 @@ export default async function WeddingMoneyPage({
     savingsTotals(month.slice(0, 4)),
     tab === "debts" ? listDebts() : Promise.resolve([]),
   ]);
-  // 데이트 통장 잔액은 처음 입금을 시작한 달부터 센다(그 전의 "우리" 지출은 통장과 무관).
-  const depositStarts = fixed.filter((f) => isDateDeposit(f) && f.active && f.startMonth).map((f) => f.startMonth!);
-  const accountStart = depositStarts.sort()[0];
-  const usOut = accountStart ? await usOutflowBetween(accountStart, month) : 0;
   const summary = monthSummary(month, members, incomes, fixed, expenses, savings);
   return (
     <>
@@ -57,7 +52,7 @@ export default async function WeddingMoneyPage({
         savings={savings}
         savingsTotals={totals}
         debts={debts}
-        dateAccount={dateAccountBalance(fixed, usOut, month, summary.shared)}
+        living={livingAllowances(month, members, fixed, expenses)}
         summary={summary}
       />
       <BottomNav />

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildYear, dateAccountBalance, monthSummary } from "./summary.ts";
+import { buildYear, livingAllowances, monthSummary } from "./summary.ts";
 import type { WeddingFixedCost } from "./types.ts";
 
 const fx = (amount: number, startMonth: string | null, ownerId: number | null = null): WeddingFixedCost => ({
@@ -34,28 +34,35 @@ test("buildYear adds fixed from start month through current month, plus future m
   assert.equal(total.fixed, 300);
 });
 
-test("date account deposits are transfers: counted per person and for 우리, not in combined totals", () => {
+test("데이트 통장 입금은 각자의 고정비, 생활비 지출은 합계에 다시 넣지 않는다", () => {
   const members = [
     { id: 1, name: "a", color: "#000000", isOwner: true },
     { id: 2, name: "b", color: "#000000", isOwner: false },
   ];
-  const dep = (ownerId: number): WeddingFixedCost => ({ ...fx(500000, "2026-11", ownerId), category: "데이트 통장" });
+  const dep = (ownerId: number, amount: number): WeddingFixedCost => ({ ...fx(amount, "2026-11", ownerId), category: "데이트 통장" });
+  const liv = (ownerId: number): WeddingFixedCost => ({ ...fx(200000, "2026-12", ownerId), category: "생활비" });
+  const ex = (id: number, ownerId: number, category: string, amount: number) => ({ id, spentOn: "2026-12-03", ownerId, category, amount, memo: "" });
+  const fixed = [dep(1, 450000), dep(2, 250000), liv(1), liv(2)];
+  const expenses = [ex(1, 1, "생활비", 30000), ex(2, 1, "생활비", 12000), ex(3, 2, "식비", 9000)];
   const s = monthSummary(
     "2026-12",
     members,
-    [
-      { id: 1, memberId: 1, month: "2026-12", label: "월급", amount: 3000000 },
-      { id: 2, memberId: 2, month: "2026-12", label: "월급", amount: 3000000 },
-    ],
-    [dep(1), dep(2)],
-    [{ id: 1, spentOn: "2026-12-01", ownerId: null, category: "데이트", amount: 300000, memo: "" }],
-    [{ id: 1, spentOn: "2026-12-05", startOn: "2026-12-05", repeat: "none", repeatEnd: null, ownerId: null, kind: "saving", name: "결혼자금", amount: 500000, memo: "" }],
+    [{ id: 1, memberId: 1, month: "2026-12", label: "월급", amount: 3000000 }],
+    fixed,
+    expenses,
+    [],
   );
-  assert.equal(s.perMember[0].bucket.left, 2500000);
-  assert.equal(s.shared.transfer, 1000000);
-  assert.equal(s.shared.left, 200000);
-  assert.equal(s.total.fixed, 0);
-  assert.equal(s.total.left, 6000000 - 300000 - 500000);
-  const acc = dateAccountBalance([dep(1), dep(2), fx(650000, "2026-11")], 800000, "2026-12", s.shared);
-  assert.deepEqual(acc, { deposited: 2000000, spent: 800000, balance: 1200000, monthLeft: 200000 });
+  assert.equal(s.perMember[0].bucket.fixed, 650000);
+  assert.equal(s.perMember[0].bucket.spent, 0);
+  assert.equal(s.perMember[0].bucket.left, 3000000 - 650000);
+  assert.equal(s.total.fixed, 1100000);
+  assert.equal(s.total.spent, 9000);
+  assert.deepEqual(s.byCategory, [{ category: "식비", amount: 9000 }]);
+  const l = livingAllowances("2026-12", members, fixed, expenses);
+  assert.deepEqual(l.map((x) => [x.member.id, x.fixed.amount, x.spent, x.left, x.items.length]), [
+    [1, 200000, 42000, 158000, 2],
+    [2, 200000, 0, 200000, 0],
+  ]);
+  // 생활비를 정하기 전 달에는 카드가 없다
+  assert.equal(livingAllowances("2026-11", members, fixed, expenses).length, 0);
 });
