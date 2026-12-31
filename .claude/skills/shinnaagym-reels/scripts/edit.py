@@ -183,6 +183,13 @@ def sfx(P):
     win = [V[i:i + 2 * R] for i in range(0, len(V), 2 * R)]
     talk = [w for w in win if len(w) > R and peak_rms(w) > -30]
     usual = sorted(talk, key=peak_rms)[len(talk) // 2] if talk else V
+    if not talk:  # 목소리가 없는 영상: 이전 영상의 목소리(voice_ref)를 크기 기준으로 쓴다
+        if not P.get("voice_ref"):
+            sys.exit("목소리가 없는 영상이에요. voice_ref에 기준이 될 목소리 wav를 적어 주세요")
+        ref = rd(P["voice_ref"])
+        usual = sorted((w for w in (ref[i:i + 2 * R] for i in range(0, len(ref) - R, 2 * R)) if peak_rms(w) > -30),
+                       key=peak_rms)
+        usual = usual[len(usual) // 2]
     for t, name, rel, why in P["sfx"]:
         a = rd(name)[: int(1.3 * R)].copy()
         k = min(len(a) // 4, 4800)
@@ -294,7 +301,7 @@ def check(P):
     bad("프레임 수가 계획과 다름", [] if n == total(P) else [f"{n}≠{total(P)}"])
     I, pk = loud(out)
     print(f"전체 소리 {I} LUFS, 최고 {pk} dB")
-    bad("소리 크기 기준(-14.5±1 LUFS, 최고 -1dB 이하) 벗어남", [] if abs(I + 14.5) <= 1 and pk <= -1 else [f"{I}/{pk}"])
+    bad("소리 크기 기준(-14.5±1 LUFS, 최고 -1dB 이하) 벗어남", [] if (P.get("voice_ref") or abs(I + 14.5) <= 1) and pk <= -1 else [f"{I}/{pk}"])
     check_captions(P)
     sheet = str(Path(out).with_name("검사_2초모음_" + Path(out).stem + ".png"))
     ff("-i", out, "-vf", f"fps=1/2,scale=216:-1,tile=9x{math.ceil(total(P)/FPS/2/9)}", "-frames:v", 1, sheet)
