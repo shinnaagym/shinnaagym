@@ -2856,6 +2856,17 @@ function MemberDetailModal({
     await fetch(`/api/admin/fixed-slots/${id}`, { method: "DELETE" });
     onChanged();
   }
+
+  async function deleteSession(id: number, dateLabel: string) {
+    if (!confirm(`${dateLabel} 예약을 삭제할까요? 되돌릴 수 없어요.`)) return;
+    const res = await fetch(`/api/admin/sessions/${id}`, { method: "DELETE" });
+    if (!res.ok) return;
+    // onChanged()는 전체 새로고침이라 모달이 닫혀버린다 — 세션 하나 지우자고
+    // 모달을 날리면 여러 건을 연달아 정리할 때 매번 다시 열어야 해서, 목록은
+    // 그 자리에서 바로 지우고 전체 새로고침은 하지 않는다(스케줄표의
+    // handleDeleteOther와 같은 방식).
+    setData((prev) => ({ ...prev, sessions: prev.sessions.filter((s) => s.id !== id) }));
+  }
   // 목록에서 이미 알고 있는 회원 기본 정보(이름·연락처·담당·상태·소개자·가능시간·메모·개인
   // 예약 링크)는 곧바로 채워 넣어, 모달을 열자마자 편집 폼이 보이게 한다. 목록에는 없는
   // 패키지·세션·계약서·평가 기록 요약만 아래 useEffect의 백그라운드 조회로 채운다.
@@ -3408,13 +3419,21 @@ function MemberDetailModal({
           <p className="text-sm font-medium mb-2">최근 세션 기록</p>
           <div className="max-h-40 overflow-y-auto space-y-1">
             {data.sessions.slice(0, 8).map((s) => (
-              <div key={s.id} className="flex justify-between text-xs text-ink/60">
+              <div key={s.id} className="flex justify-between items-center gap-2 text-xs text-ink/60">
                 <span>
                   {s.session_date} {s.session_hour}:00
                 </span>
-                <span>
+                <span className="flex items-center gap-1.5">
                   {s.status}
                   {Number(s.total_sessions) > 0 ? ` · ${s.ordinal}/${s.total_sessions}` : ""}
+                  <button
+                    onClick={() => deleteSession(s.id, `${s.session_date} ${s.session_hour}:00`)}
+                    className="text-ink/30 hover:text-coral"
+                    aria-label="예약 삭제"
+                    title="예약 삭제"
+                  >
+                    ×
+                  </button>
                 </span>
               </div>
             ))}
