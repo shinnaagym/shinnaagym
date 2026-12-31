@@ -353,7 +353,7 @@ export async function yearTotals(year: string): Promise<YearMonthRow[]> {
   const [inc, exp, savList] = await Promise.all([
     query<any>(`SELECT month, SUM(amount) AS t FROM wedding_incomes WHERE month LIKE $1 GROUP BY month`, [like]),
     query<any>(
-      `SELECT substring(spent_on, 1, 7) AS month, SUM(amount) AS t FROM wedding_expenses WHERE spent_on LIKE $1 GROUP BY 1`,
+      `SELECT substring(spent_on, 1, 7) AS month, SUM(amount) AS t FROM wedding_expenses WHERE spent_on LIKE $1 AND category <> '생활비' GROUP BY 1`,
       [like],
     ),
     savingRowsUpTo(`${year}-12-31`, `${year}-01-01`),
@@ -376,22 +376,6 @@ export async function yearTotals(year: string): Promise<YearMonthRow[]> {
     else row.saving += s.amount;
   }
   return rows;
-}
-
-/** "우리"(데이트 통장)로 나간 지출 + 투자·적금 합계 — fromMonth 1일부터 month 말까지 */
-export async function usOutflowBetween(fromMonth: string, month: string): Promise<number> {
-  if (fromMonth > month) return 0;
-  const start = `${fromMonth}-01`;
-  const end = `${month}-32`;
-  const [{ rows }, sav] = await Promise.all([
-    query<{ t: string | null }>(
-      `SELECT COALESCE(SUM(amount), 0) AS t FROM wedding_expenses WHERE owner_id IS NULL AND spent_on >= $1 AND spent_on < $2`,
-      [start, end],
-    ),
-    savingRowsUpTo(`${month}-31`, start),
-  ]);
-  const savTotal = expandSavings(sav.filter((s) => s.ownerId === null), start, `${month}-31`).reduce((t, s) => t + s.amount, 0);
-  return Number(rows[0]?.t ?? 0) + savTotal;
 }
 
 export async function listBudgetItems(): Promise<WeddingBudgetItem[]> {

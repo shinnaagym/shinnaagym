@@ -3,11 +3,12 @@
 import Link from "next/link";
 import { useState } from "react";
 import { addDays, addMonths, formatWon, weekdayLabel } from "@/lib/wedding/dates";
-import { fixedApplies, isDateDeposit, type DateAccount, type MonthSummary } from "@/lib/wedding/summary";
+import { fixedApplies, isDateDeposit, type LivingAllowance, type MonthSummary } from "@/lib/wedding/summary";
 import type { SavingsTotals } from "@/lib/wedding/store";
 import {
   DATE_ACCOUNT_CATEGORY,
   EXPENSE_CATEGORIES,
+  LIVING_CATEGORY,
   FIXED_CATEGORIES,
   SAVING_KIND_LABELS,
   SAVING_REPEAT_LABELS,
@@ -66,7 +67,7 @@ interface Props {
   savings: WeddingSaving[];
   savingsTotals: SavingsTotals;
   debts: WeddingDebt[];
-  dateAccount: DateAccount;
+  living: LivingAllowance[];
   summary: MonthSummary;
 }
 
@@ -100,7 +101,7 @@ type IncomeDraft = { id?: number; memberId: number; label: string; amount: strin
 const man = (n: number) => `${(Math.round(n / 1000) / 10).toLocaleString("ko-KR")}만`;
 
 export function MoneyView(props: Props) {
-  const { me, members, month, today, tab, incomes, fixed, expenses, savings, savingsTotals, dateAccount, summary } = props;
+  const { me, members, month, today, tab, incomes, fixed, expenses, savings, savingsTotals, living, summary } = props;
   const [yearOpen, setYearOpen] = useState(false);
   const [saving, setSaving] = useState<SavingDraft | null>(null);
   const [expense, setExpense] = useState<ExpenseDraft | null>(null);
@@ -191,8 +192,93 @@ export function MoneyView(props: Props) {
     if (ok) setIncome(null);
   }
 
+  function openLiving(existing?: WeddingFixedCost) {
+    setError("");
+    setFixedDraft(
+      existing
+        ? { ...existing, amount: String(existing.amount), payDay: existing.payDay ? String(existing.payDay) : "", startMonth: existing.startMonth ?? month }
+        : { ownerId: me.id, name: "생활비", category: LIVING_CATEGORY, amount: "200000", payDay: "", active: true, startMonth: month, memo: "" },
+    );
+  }
+  function addLivingExpense(ownerId: number) {
+    setError("");
+    setExpense({ spentOn: defaultDate, ownerId, category: LIVING_CATEGORY, amount: "", memo: "" });
+  }
+
+  const livingCard = (
+    <div className="rounded-3xl bg-[#eef7f0] p-5">
+      <div className="flex items-center justify-between">
+        <h2 className="text-[16px] font-bold">👛 생활비</h2>
+        <button type="button" onClick={() => openLiving()} className="text-[13px] font-semibold text-[#2f9e65]">
+          + 생활비 설정
+        </button>
+      </div>
+      {living.length === 0 ? (
+        <p className="mt-2 text-[14px] leading-relaxed text-[#5f8a6d]">
+          각자 한 달 생활비를 정해두면, 지출에서 &apos;생활비&apos;로 적은 돈이 그 사람 생활비에서 빠져나가요.
+        </p>
+      ) : (
+        <div className="mt-3 space-y-3">
+          {living.map((l) => {
+            const pct = l.fixed.amount > 0 ? Math.min(100, (l.spent / l.fixed.amount) * 100) : 100;
+            return (
+              <div key={l.member.id} className="rounded-2xl bg-white p-3.5 text-[13px]">
+                <div className="flex items-center justify-between">
+                  <button type="button" onClick={() => openLiving(l.fixed)} className="flex items-center gap-1.5 text-[14px] font-semibold">
+                    <span className="h-2.5 w-2.5 rounded-full" style={{ background: l.member.color }} />
+                    {l.member.id === me.id ? "나" : l.member.name}
+                    <span className="font-normal text-[#999]">· 한 달 {man(l.fixed.amount)}</span>
+                  </button>
+                  <span className={`text-[15px] font-bold ${l.left < 0 ? "text-[#e2553f]" : "text-[#2f9e65]"}`}>
+                    {l.left < 0 ? "초과 " : "남음 "}
+                    {formatWon(Math.abs(l.left))}
+                  </span>
+                </div>
+                <div className="mt-2 h-2 overflow-hidden rounded-full bg-[#e3f1e7]">
+                  <div className={`h-full rounded-full ${l.left < 0 ? "bg-[#e2553f]" : "bg-[#6cc08b]"}`} style={{ width: `${pct}%` }} />
+                </div>
+                {l.items.length > 0 && (
+                  <ul className="mt-2 divide-y divide-[#f2f2f2]">
+                    {l.items.map((e) => (
+                      <li key={e.id}>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setError("");
+                            setExpense({ ...e, amount: String(e.amount) });
+                          }}
+                          className="flex w-full items-center justify-between py-2 text-left"
+                        >
+                          <span className="min-w-0 truncate text-[#666]">
+                            {Number(e.spentOn.slice(5, 7))}/{Number(e.spentOn.slice(8))}
+                            <span className="ml-2 text-[#333]">{e.memo || "생활비"}</span>
+                          </span>
+                          <span className="shrink-0 font-medium">-{formatWon(e.amount)}</span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <button
+                  type="button"
+                  onClick={() => addLivingExpense(l.member.id)}
+                  className="mt-2 w-full rounded-xl bg-[#f3f9f5] py-2 text-[13px] font-medium text-[#2f9e65]"
+                >
+                  + 쓴 돈 기록
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+
+  // 생활비 카드에 따로 보이는 지출은 지출 목록에서 뺀다(같은 내역이 두 번 보이지 않게).
+  const inLiving = new Set(living.flatMap((l) => l.items.map((e) => e.id)));
+  const listed = expenses.filter((e) => !inLiving.has(e.id));
   const byDate = new Map<string, WeddingExpense[]>();
-  for (const e of expenses) byDate.set(e.spentOn, [...(byDate.get(e.spentOn) ?? []), e]);
+  for (const e of listed) byDate.set(e.spentOn, [...(byDate.get(e.spentOn) ?? []), e]);
   const maxCat = Math.max(1, ...summary.byCategory.map((c) => c.amount));
 
   return (
@@ -275,16 +361,14 @@ export function MoneyView(props: Props) {
                   + 입금액 설정
                 </button>
               </div>
-              {deposits.length === 0 && summary.shared.spent + summary.shared.saving + summary.shared.invest === 0 ? (
+              {deposits.length === 0 ? (
                 <p className="mt-2 text-[14px] leading-relaxed text-[#9a6b77]">
-                  매달 각자 얼마씩 넣을지 정하면, &apos;우리&apos;로 적은 데이트 지출·적금이 이 통장에서 빠져나가요.
+                  매달 각자 얼마씩 넣을지 정해두면 각자의 고정비로 계산돼요.
                 </p>
               ) : (
                 <>
-                  <div className="mt-2 text-[13px] text-[#9a6b77]">통장 잔액 (입금 시작부터 {Number(month.slice(5))}월 말까지)</div>
-                  <div className={`text-[26px] font-bold ${dateAccount.balance < 0 ? "text-[#e2553f]" : "text-[#e0587a]"}`}>
-                    {formatWon(dateAccount.balance)}
-                  </div>
+                  <div className="mt-2 text-[13px] text-[#9a6b77]">매달 둘이 함께 넣는 돈</div>
+                  <div className="text-[26px] font-bold text-[#e0587a]">{formatWon(deposits.reduce((t, d) => t + d.amount, 0))}</div>
                   <div className="mt-3 flex flex-wrap gap-2">
                     {deposits.map((d) => (
                       <button
@@ -298,40 +382,11 @@ export function MoneyView(props: Props) {
                       </button>
                     ))}
                   </div>
-                  <div className="mt-4 rounded-2xl bg-white p-3.5 text-[13px]">
-                    <div className="mb-2 flex justify-between font-semibold">
-                      <span>이번 달</span>
-                      <span className={dateAccount.monthLeft < 0 ? "text-[#e2553f]" : "text-[#e0587a]"}>
-                        {dateAccount.monthLeft < 0 ? "초과 " : "남음 "}
-                        {formatWon(Math.abs(dateAccount.monthLeft))}
-                      </span>
-                    </div>
-                    <div className="mb-2 h-2 overflow-hidden rounded-full bg-[#f6e3e8]">
-                      <div
-                        className={`h-full rounded-full ${dateAccount.monthLeft < 0 ? "bg-[#e2553f]" : "bg-[#f28aa5]"}`}
-                        style={{
-                          width: `${summary.shared.transfer > 0 ? Math.min(100, ((summary.shared.transfer - dateAccount.monthLeft) / summary.shared.transfer) * 100) : 100}%`,
-                        }}
-                      />
-                    </div>
-                    <div className="space-y-1 text-[#777]">
-                      <div className="flex justify-between">
-                        <span>입금</span>
-                        <span className="text-[#3a8ee6]">+{formatWon(summary.shared.transfer)}</span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span>데이트 지출 (우리)</span>
-                        <span>-{formatWon(summary.shared.spent)}</span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span>적금·투자 (결혼자금)</span>
-                        <span>-{formatWon(summary.shared.saving + summary.shared.invest)}</span>
-                      </div>
-                    </div>
-                  </div>
                 </>
               )}
             </div>
+
+            {livingCard}
 
             <div className="space-y-2">
               {[
@@ -389,8 +444,9 @@ export function MoneyView(props: Props) {
           </div>
         )}
 
+        {tab === "expenses" && <div className="mb-5">{livingCard}</div>}
         {tab === "expenses" &&
-          (expenses.length === 0 ? (
+          (listed.length === 0 ? (
             <Empty text="이번 달 지출 내역이 없어요. + 버튼으로 기록해보세요." />
           ) : (
             <div className="space-y-5">

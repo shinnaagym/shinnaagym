@@ -170,7 +170,11 @@ export interface WeddingSettings {
   title: string;
 }
 
+/** 각자 매달 쓰는 생활비: 고정비(생활비)로 정한 금액에서, 이 카테고리 지출이 빠져나간다. */
+export const LIVING_CATEGORY = "생활비";
+
 export const EXPENSE_CATEGORIES = [
+  LIVING_CATEGORY,
   "식비",
   "카페·간식",
   "데이트",
@@ -183,11 +187,12 @@ export const EXPENSE_CATEGORIES = [
   "기타",
 ];
 
-/** 이 카테고리의 고정비는 "각자 → 데이트 통장(우리)" 매달 입금이다. 둘 합산에선 내부 이동이라 빠진다. */
+/** 이 카테고리의 고정비는 각자 데이트 통장에 매달 넣는 돈이다(각자의 고정비로 센다). */
 export const DATE_ACCOUNT_CATEGORY = "데이트 통장";
 
 export const FIXED_CATEGORIES = [
   DATE_ACCOUNT_CATEGORY,
+  LIVING_CATEGORY,
   "주거",
   "통신",
   "보험",
