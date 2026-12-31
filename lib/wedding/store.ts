@@ -344,19 +344,21 @@ export interface YearMonthRow {
   spent: number;
   invest: number;
   saving: number;
+  repay: number;
   hasData: boolean;
 }
 
 /** 연간 보기용: 해당 연도 12개월의 수입·지출·투자·적금 합계(둘 합산). 고정비는 호출부에서 계산. */
 export async function yearTotals(year: string): Promise<YearMonthRow[]> {
   const like = `${year}-%`;
-  const [inc, exp, savList] = await Promise.all([
+  const [inc, exp, savList, rep] = await Promise.all([
     query<any>(`SELECT month, SUM(amount) AS t FROM wedding_incomes WHERE month LIKE $1 GROUP BY month`, [like]),
     query<any>(
       `SELECT substring(spent_on, 1, 7) AS month, SUM(amount) AS t FROM wedding_expenses WHERE spent_on LIKE $1 AND category <> '생활비' GROUP BY 1`,
       [like],
     ),
     savingRowsUpTo(`${year}-12-31`, `${year}-01-01`),
+    query<any>(`SELECT substring(paid_on, 1, 7) AS month, SUM(amount) AS t FROM wedding_debt_payments WHERE paid_on LIKE $1 GROUP BY 1`, [like]),
   ]);
   const rows: YearMonthRow[] = Array.from({ length: 12 }, (_, i) => ({
     month: `${year}-${String(i + 1).padStart(2, "0")}`,
@@ -364,11 +366,13 @@ export async function yearTotals(year: string): Promise<YearMonthRow[]> {
     spent: 0,
     invest: 0,
     saving: 0,
+    repay: 0,
     hasData: false,
   }));
   const at = (m: string) => rows[Number(m.slice(5, 7)) - 1];
   for (const r of inc.rows) Object.assign(at(r.month), { income: Number(r.t), hasData: true });
   for (const r of exp.rows) Object.assign(at(r.month), { spent: Number(r.t), hasData: true });
+  for (const r of rep.rows) Object.assign(at(r.month), { repay: Number(r.t), hasData: true });
   for (const s of expandSavings(savList, `${year}-01-01`, `${year}-12-31`)) {
     const row = at(s.spentOn.slice(0, 7));
     row.hasData = true;
@@ -598,4 +602,14 @@ export async function addDebtPayments(debtId: number, dates: string[], amount: n
     [debtId, dates, amount, memo],
   );
   return rowCount ?? 0;
+}
+
+/** 그 달 상환 입금 합계(갚을 돈의 owner별) — 가계부 요약용 */
+export async function repaymentsInMonth(month: string): Promise<{ ownerId: number | null; amount: number }[]> {
+  const { rows } = await query<{ owner_id: number | null; t: string }>(
+    `SELECT d.owner_id, SUM(p.amount) AS t FROM wedding_debt_payments p JOIN wedding_debts d ON d.id = p.debt_id
+      WHERE p.paid_on >= $1 AND p.paid_on < $2 GROUP BY d.owner_id`,
+    [`${month}-01`, `${month}-32`],
+  );
+  return rows.map((r) => ({ ownerId: r.owner_id, amount: Number(r.t) }));
 }

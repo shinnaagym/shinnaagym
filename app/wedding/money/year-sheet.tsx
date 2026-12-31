@@ -8,7 +8,7 @@ import { FlowDonut } from "../donut";
 import { Sheet, api } from "../ui";
 
 const man = (n: number) => `${(Math.round(n / 1000) / 10).toLocaleString("ko-KR")}만`;
-const FLOW_KEYS = ["fixed", "spent", "invest", "saving"] as const;
+const FLOW_KEYS = ["fixed", "spent", "invest", "saving", "repay"] as const;
 
 /** 가계부 제목(날짜)을 누르면 뜨는 연간 보기 — 둘 합산 월별 수입·고정비·지출·투자·적금 */
 export function YearSheet({
@@ -39,7 +39,7 @@ export function YearSheet({
   }, [open, year]);
 
   const shown = data?.year === year ? data : null;
-  const maxIncome = Math.max(1, ...(shown?.months.map((m) => Math.max(m.income, m.fixed + m.spent + m.invest + m.saving)) ?? [1]));
+  const maxIncome = Math.max(1, ...(shown?.months.map((m) => Math.max(m.income, m.fixed + m.spent + m.invest + m.saving + m.repay)) ?? [1]));
 
   return (
     <Sheet open={open} title="한 해 가계부" onClose={onClose}>
@@ -61,7 +61,7 @@ export function YearSheet({
           <div className="rounded-3xl bg-gradient-to-br from-[#ffb547] to-[#ff9f1c] p-5 text-white">
             <div className="text-[14px] opacity-90">{year}년 둘이 합쳐 남은 돈</div>
             <div className="mt-1 text-[28px] font-bold">{shown.total.left.toLocaleString("ko-KR")}원</div>
-            <div className="mt-3 grid grid-cols-5 gap-1 text-[12px]">
+            <div className="mt-3 grid grid-cols-6 gap-1 text-[12px]">
               {(
                 [
                   ["수입", shown.total.income],
@@ -69,6 +69,7 @@ export function YearSheet({
                   ["지출", shown.total.spent],
                   ["투자", shown.total.invest],
                   ["적금", shown.total.saving],
+                  ["상환", shown.total.repay],
                 ] as const
               ).map(([l, v]) => (
                 <div key={l}>

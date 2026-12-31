@@ -15,6 +15,8 @@ export interface Bucket {
   spent: number;
   invest: number;
   saving: number;
+  /** 갚을 돈(상환 탭)에 보낸 돈 */
+  repay: number;
   /** (예전 데이트 통장 이동액 — 지금은 늘 0. 데이트 통장 입금은 각자 고정비로 센다) */
   transfer: number;
   left: number;
@@ -27,7 +29,7 @@ export interface MonthSummary {
   byCategory: Array<{ category: string; amount: number }>;
 }
 
-export const emptyBucket = (): Bucket => ({ income: 0, fixed: 0, spent: 0, invest: 0, saving: 0, transfer: 0, left: 0 });
+export const emptyBucket = (): Bucket => ({ income: 0, fixed: 0, spent: 0, invest: 0, saving: 0, repay: 0, transfer: 0, left: 0 });
 
 /** 각자 → 데이트 통장 매달 입금(각자의 고정비로 센다) */
 export function isDateDeposit(f: WeddingFixedCost): boolean {
@@ -49,8 +51,14 @@ export function fixedApplies(f: WeddingFixedCost, month: string): boolean {
   return f.active && (!f.startMonth || f.startMonth <= month);
 }
 
-export function outflow(b: Pick<Bucket, "fixed" | "spent" | "invest" | "saving">): number {
-  return b.fixed + b.spent + b.invest + b.saving;
+export function outflow(b: Pick<Bucket, "fixed" | "spent" | "invest" | "saving" | "repay">): number {
+  return b.fixed + b.spent + b.invest + b.saving + b.repay;
+}
+
+/** 그 달 상환 입금(누가 갚는 돈인지 = 갚을 돈의 owner) */
+export interface Repayment {
+  ownerId: number | null;
+  amount: number;
 }
 
 export function monthSummary(
@@ -60,6 +68,7 @@ export function monthSummary(
   fixed: WeddingFixedCost[],
   expenses: WeddingExpense[],
   savings: WeddingSaving[],
+  repayments: Repayment[] = [],
 ): MonthSummary {
   const map = new Map<number | null, Bucket>();
   map.set(null, emptyBucket());
@@ -77,6 +86,7 @@ export function monthSummary(
     cats.set(e.category, (cats.get(e.category) ?? 0) + e.amount);
   }
   for (const s of savings) get(s.ownerId)[s.kind] += s.amount;
+  for (const p of repayments) get(p.ownerId).repay += p.amount;
 
   const total = emptyBucket();
   for (const [id, b] of map) {
@@ -86,6 +96,7 @@ export function monthSummary(
     total.spent += b.spent;
     total.invest += b.invest;
     total.saving += b.saving;
+    total.repay += b.repay;
   }
   total.left = total.income - outflow(total);
 
@@ -106,7 +117,7 @@ export interface YearMonth extends Bucket {
 
 /** 월별 합계 행에 그 달 고정비를 더해 연간 보기용 데이터로 만든다. */
 export function buildYear(
-  rows: Array<{ month: string; income: number; spent: number; invest: number; saving: number; hasData: boolean }>,
+  rows: Array<{ month: string; income: number; spent: number; invest: number; saving: number; repay: number; hasData: boolean }>,
   fixed: WeddingFixedCost[],
   currentMonth: string,
 ): { months: YearMonth[]; total: Bucket } {
@@ -122,6 +133,7 @@ export function buildYear(
     total.spent += m.spent;
     total.invest += m.invest;
     total.saving += m.saving;
+    total.repay += m.repay;
     return m;
   });
   total.left = total.income - outflow(total);

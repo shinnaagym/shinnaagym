@@ -216,8 +216,8 @@ export const BUDGET_CATEGORIES = [
 ];
 
 /** 비율 그래프 색 — 고정비/지출/투자/적금 */
-export const FLOW_COLORS = { fixed: "#7cc8f2", spent: "#ff9f1c", invest: "#a98bf0", saving: "#4cc38a" } as const;
-export const FLOW_LABELS = { fixed: "고정비", spent: "지출", invest: "투자", saving: "적금·저축" } as const;
+export const FLOW_COLORS = { fixed: "#7cc8f2", spent: "#ff9f1c", invest: "#a98bf0", saving: "#4cc38a", repay: "#5b6fd6" } as const;
+export const FLOW_LABELS = { fixed: "고정비", spent: "지출", invest: "투자", saving: "적금·저축", repay: "상환" } as const;
 
 export const MEMBER_COLORS = ["#7cc8f2", "#f6a5b9", "#9bd6a4", "#c6a8f0", "#f5c77a"];
 export const US_COLOR = "#ffb547";
