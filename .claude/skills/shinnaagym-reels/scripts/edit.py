@@ -179,11 +179,17 @@ def sfx(P):
     M = np.zeros_like(V)
     new(P["sfx_track"]); new(P["mix"])
     rows = []
+    # 말이 없는 구간(글자만 나오는 장면)은 영상 전체의 보통 목소리 크기에 맞춘다
+    win = [V[i:i + 2 * R] for i in range(0, len(V), 2 * R)]
+    talk = [w for w in win if len(w) > R and peak_rms(w) > -30]
+    usual = sorted(talk, key=peak_rms)[len(talk) // 2] if talk else V
     for t, name, rel, why in P["sfx"]:
         a = rd(name)[: int(1.3 * R)].copy()
         k = min(len(a) // 4, 4800)
         a[-k:] *= np.linspace(1, 0, k)[:, None]
         v = V[max(0, int((t - 1) * R)): int((t + 1) * R)]
+        if peak_rms(v) < -30:
+            v = usual
         g = 10 ** ((peak_rms(phone(v)) + rel - peak_rms(phone(a))) / 20)
         # 저음이 큰 소리('쿵')도 전체 크기는 목소리보다 1dB 이상 작게
         a *= min(g, 10 ** ((peak_rms(v) - 1 - peak_rms(a)) / 20), .6 / abs(a).max())
