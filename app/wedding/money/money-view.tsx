@@ -103,6 +103,7 @@ const man = (n: number) => `${(Math.round(n / 1000) / 10).toLocaleString("ko-KR"
 export function MoneyView(props: Props) {
   const { me, members, month, today, tab, incomes, fixed, expenses, savings, savingsTotals, living, summary } = props;
   const [yearOpen, setYearOpen] = useState(false);
+  const [hero, setHero] = useState(0);
   const [saving, setSaving] = useState<SavingDraft | null>(null);
   const [expense, setExpense] = useState<ExpenseDraft | null>(null);
   const [fixedDraft, setFixedDraft] = useState<FixedDraft | null>(null);
@@ -277,6 +278,19 @@ export function MoneyView(props: Props) {
   // 생활비 카드에 따로 보이는 지출은 지출 목록에서 뺀다(같은 내역이 두 번 보이지 않게).
   const inLiving = new Set(living.flatMap((l) => l.items.map((e) => e.id)));
   const listed = expenses.filter((e) => !inLiving.has(e.id));
+  // 요약 맨 위 카드: 둘 합산 → 나 → 상대방
+  const heroCards = [
+    { key: "total", title: "이번 달 우리가 모을 수 있는 돈", b: summary.total, background: "linear-gradient(135deg, #ffb547, #ff9f1c)" },
+    ...[...summary.perMember]
+      .sort((a, b) => Number(b.member.id === me.id) - Number(a.member.id === me.id))
+      .map((p) => ({
+        key: String(p.member.id),
+        title: p.member.id === me.id ? "이번 달 내가 모을 수 있는 돈" : `이번 달 ${p.member.name} 님이 모을 수 있는 돈`,
+        b: p.bucket,
+        background: `linear-gradient(135deg, color-mix(in srgb, ${p.member.color} 85%, #000), color-mix(in srgb, ${p.member.color} 62%, #000))`,
+      })),
+  ];
+
   const byDate = new Map<string, WeddingExpense[]>();
   for (const e of listed) byDate.set(e.spentOn, [...(byDate.get(e.spentOn) ?? []), e]);
   const maxCat = Math.max(1, ...summary.byCategory.map((c) => c.amount));
@@ -321,33 +335,60 @@ export function MoneyView(props: Props) {
         {tab === "debts" && <DebtsTab debts={props.debts} members={members} me={me} today={today} />}
         {tab === "summary" && (
           <div className="space-y-4">
-            <div className="rounded-3xl bg-gradient-to-br from-[#ffb547] to-[#ff9f1c] p-5 text-white">
-              <div className="text-[14px] opacity-90">이번 달 우리가 모을 수 있는 돈</div>
-              <div className="mt-1 text-[30px] font-bold">{formatWon(summary.total.left)}</div>
-              <div className="mt-3 grid grid-cols-6 gap-1 text-[12px]">
-                {(
-                  [
-                    ["수입", summary.total.income],
-                    ["고정비", summary.total.fixed],
-                    ["지출", summary.total.spent],
-                    ["투자", summary.total.invest],
-                    ["적금", summary.total.saving],
-                    ["상환", summary.total.repay],
-                  ] as const
-                ).map(([l, v]) => (
-                  <div key={l}>
-                    <div className="opacity-80">{l}</div>
-                    <div className="font-semibold">{man(v)}</div>
+            {/* 우리(둘 합산) · 나 · 상대방 카드를 옆으로 넘겨 본다 */}
+            <div
+              onScroll={(e) => {
+                const el = e.currentTarget;
+                const step = ((el.firstElementChild as HTMLElement | null)?.offsetWidth ?? el.clientWidth) + 12; // 카드 폭 + gap-3
+                setHero(Math.round(el.scrollLeft / Math.max(1, step)));
+              }}
+              className="-mx-5 flex snap-x snap-mandatory gap-3 overflow-x-auto px-5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            >
+              {heroCards.map((c) => (
+                <div
+                  key={c.key}
+                  className="w-full shrink-0 snap-center rounded-3xl p-5 text-white"
+                  style={{ background: c.background }}
+                >
+                  <div className="text-[14px] opacity-90">{c.title}</div>
+                  <div className="mt-1 text-[30px] font-bold">{formatWon(c.b.left)}</div>
+                  <div className="mt-3 grid grid-cols-6 gap-1 text-[12px]">
+                    {(
+                      [
+                        ["수입", c.b.income],
+                        ["고정비", c.b.fixed],
+                        ["지출", c.b.spent],
+                        ["투자", c.b.invest],
+                        ["적금", c.b.saving],
+                        ["상환", c.b.repay],
+                      ] as const
+                    ).map(([l, v]) => (
+                      <div key={l}>
+                        <div className="opacity-80">{l}</div>
+                        <div className="font-semibold">{man(v)}</div>
+                      </div>
+                    ))}
                   </div>
-                ))}
-              </div>
-              <button
-                type="button"
-                onClick={() => setYearOpen(true)}
-                className="mt-4 w-full rounded-xl bg-white/20 py-2 text-[13px] font-medium"
-              >
-                📅 {month.slice(0, 4)}년 전체 보기
-              </button>
+                  {c.key === "total" ? (
+                    <button
+                      type="button"
+                      onClick={() => setYearOpen(true)}
+                      className="mt-4 w-full rounded-xl bg-white/20 py-2 text-[13px] font-medium"
+                    >
+                      📅 {month.slice(0, 4)}년 전체 보기
+                    </button>
+                  ) : (
+                    <div className="mt-4 rounded-xl bg-white/15 py-2 text-center text-[12px] opacity-90">
+                      &apos;우리&apos;로 적은 공동 지출은 둘 합산 카드에만 들어가요
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+            <div className="-mt-2 flex justify-center gap-1.5" aria-hidden>
+              {heroCards.map((c, i) => (
+                <span key={c.key} className={`h-1.5 rounded-full transition-all ${i === hero ? "w-4 bg-[#ff9f1c]" : "w-1.5 bg-[#ddd]"}`} />
+              ))}
             </div>
 
             <div className="rounded-2xl border border-[#f0f0f0] p-4">
@@ -390,16 +431,7 @@ export function MoneyView(props: Props) {
             {livingCard}
 
             <div className="space-y-2">
-              {[
-                ...summary.perMember.map((p) => ({
-                  key: String(p.member.id),
-                  label: p.member.id === me.id ? `나 (${p.member.name})` : p.member.name,
-                  color: p.member.color,
-                  b: p.bucket,
-                  showIncome: true,
-                })),
-                { key: "us", label: "우리 (공동)", color: US_COLOR, b: summary.shared, showIncome: false },
-              ].map((r) => (
+              {[{ key: "us", label: "우리 (공동)", color: US_COLOR, b: summary.shared, showIncome: false }].map((r) => (
                 <div key={r.key} className="rounded-2xl bg-[#f6f7f9] p-4">
                   <div className="flex items-center justify-between">
                     <span className="flex items-center gap-2 text-[15px] font-semibold">
