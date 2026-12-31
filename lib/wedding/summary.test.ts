@@ -20,13 +20,13 @@ test("monthSummary counts invest/saving and respects fixed start month", () => {
       { id: 2, spentOn: "2026-12-05", startOn: "2026-12-05", repeat: "none", repeatEnd: null, ownerId: null, kind: "saving", name: "적금", amount: 150, memo: "" },
     ],
   );
-  assert.deepEqual(s.total, { income: 1000, fixed: 100, spent: 200, invest: 300, saving: 150, transfer: 0, left: 250 });
+  assert.deepEqual(s.total, { income: 1000, fixed: 100, spent: 200, invest: 300, saving: 150, repay: 0, transfer: 0, left: 250 });
   assert.equal(s.perMember[0].bucket.left, 600);
 });
 
 test("buildYear adds fixed from start month through current month, plus future months with data", () => {
   const rows = ["2026-10", "2026-11", "2026-12", "2027-01", "2027-02"].map((month) => ({
-    month, income: 0, spent: 0, invest: 0, saving: 0, hasData: month === "2027-02",
+    month, income: 0, spent: 0, invest: 0, saving: 0, repay: 0, hasData: month === "2027-02",
   }));
   const { months, total } = buildYear(rows, [fx(100, "2026-11")], "2026-12");
   assert.deepEqual(months.map((m) => m.fixed), [0, 100, 100, 0, 100]);
@@ -65,4 +65,21 @@ test("데이트 통장 입금은 각자의 고정비, 생활비 지출은 합계
   ]);
   // 생활비를 정하기 전 달에는 카드가 없다
   assert.equal(livingAllowances("2026-11", members, fixed, expenses).length, 0);
+});
+
+test("상환 입금은 갚는 사람의 나간 돈(상환)으로 센다", () => {
+  const members = [{ id: 1, name: "a", color: "#000000", isOwner: true }];
+  const s = monthSummary(
+    "2027-01",
+    members,
+    [{ id: 1, memberId: 1, month: "2027-01", label: "월급", amount: 5000000 }],
+    [],
+    [],
+    [],
+    [{ ownerId: 1, amount: 3000000 }],
+  );
+  assert.equal(s.perMember[0].bucket.repay, 3000000);
+  assert.equal(s.perMember[0].bucket.left, 2000000);
+  assert.equal(s.total.repay, 3000000);
+  assert.equal(s.total.left, 2000000);
 });

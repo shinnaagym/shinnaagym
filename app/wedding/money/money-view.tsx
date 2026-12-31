@@ -324,7 +324,7 @@ export function MoneyView(props: Props) {
             <div className="rounded-3xl bg-gradient-to-br from-[#ffb547] to-[#ff9f1c] p-5 text-white">
               <div className="text-[14px] opacity-90">이번 달 우리가 모을 수 있는 돈</div>
               <div className="mt-1 text-[30px] font-bold">{formatWon(summary.total.left)}</div>
-              <div className="mt-3 grid grid-cols-5 gap-1 text-[12px]">
+              <div className="mt-3 grid grid-cols-6 gap-1 text-[12px]">
                 {(
                   [
                     ["수입", summary.total.income],
@@ -332,6 +332,7 @@ export function MoneyView(props: Props) {
                     ["지출", summary.total.spent],
                     ["투자", summary.total.invest],
                     ["적금", summary.total.saving],
+                    ["상환", summary.total.repay],
                   ] as const
                 ).map(([l, v]) => (
                   <div key={l}>
@@ -416,6 +417,7 @@ export function MoneyView(props: Props) {
                     <span>지출 {man(r.b.spent)}</span>
                     {r.b.invest > 0 && <span>투자 {man(r.b.invest)}</span>}
                     {r.b.saving > 0 && <span>적금 {man(r.b.saving)}</span>}
+                    {r.b.repay > 0 && <span>상환 {man(r.b.repay)}</span>}
                   </div>
                 </div>
               ))}

@@ -1,14 +1,14 @@
 import { FLOW_COLORS, FLOW_LABELS } from "@/lib/wedding/types";
 
 type FlowKey = keyof typeof FLOW_COLORS;
-const KEYS: FlowKey[] = ["fixed", "spent", "invest", "saving"];
+const KEYS: FlowKey[] = ["fixed", "spent", "invest", "saving", "repay"];
 
 function man(n: number): string {
   if (Math.abs(n) < 10000) return `${n.toLocaleString("ko-KR")}원`;
   return `${(Math.round(n / 1000) / 10).toLocaleString("ko-KR")}만`;
 }
 
-/** 고정비·지출·투자·적금 비율 도넛 + 범례. income을 주면 "수입 대비" 비율도 보여준다. */
+/** 고정비·지출·투자·적금·상환 비율 도넛 + 범례. income을 주면 "수입 대비" 비율도 보여준다. */
 export function FlowDonut({
   values,
   income,
