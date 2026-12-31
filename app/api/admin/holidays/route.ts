@@ -8,6 +8,7 @@ import { recordUndo } from "@/lib/undo";
 interface HolidayRow {
   holiday_date: string;
   name: string;
+  closed: boolean;
 }
 
 export async function GET() {
@@ -23,20 +24,27 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "인증이 필요합니다." }, { status: 401 });
   }
   const body = (await req.json().catch(() => null)) as
-    | { date?: unknown; name?: unknown }
+    | { date?: unknown; name?: unknown; closed?: unknown }
     | null;
   const date = typeof body?.date === "string" ? body.date : "";
   const name = typeof body?.name === "string" ? body.name.trim() : "";
+  const closed = body?.closed === true;
   if (!isValidDateKey(date) || !name) {
     return NextResponse.json({ error: "날짜와 이름을 올바르게 입력해주세요." }, { status: 400 });
   }
   const before = (
     await query<HolidayRow>(`SELECT * FROM holidays WHERE holiday_date = $1`, [date])
   ).rows[0];
-  await addHoliday(date, name);
+  await addHoliday(date, name, closed);
   if (before) {
-    await recordUndo(`${date} 공휴일 이름 수정`, [
-      { op: "update", table: "holidays", id: date, idColumn: "holiday_date", data: { name: before.name } },
+    await recordUndo(`${date} 공휴일 수정`, [
+      {
+        op: "update",
+        table: "holidays",
+        id: date,
+        idColumn: "holiday_date",
+        data: { name: before.name, closed: before.closed },
+      },
     ]);
   } else {
     await recordUndo(`${date} 공휴일 등록`, [

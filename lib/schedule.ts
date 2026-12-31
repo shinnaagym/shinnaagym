@@ -281,11 +281,11 @@ export const listHolidays = unstable_cache(
   { tags: ["holidays"], revalidate: 300 },
 );
 
-export async function addHoliday(date: string, name: string): Promise<void> {
+export async function addHoliday(date: string, name: string, closed = false): Promise<void> {
   await query(
-    `INSERT INTO holidays (holiday_date, name) VALUES ($1, $2)
-     ON CONFLICT (holiday_date) DO UPDATE SET name = EXCLUDED.name`,
-    [date, name],
+    `INSERT INTO holidays (holiday_date, name, closed) VALUES ($1, $2, $3)
+     ON CONFLICT (holiday_date) DO UPDATE SET name = EXCLUDED.name, closed = EXCLUDED.closed`,
+    [date, name, closed],
   );
   revalidateTag("holidays", { expire: 0 });
 }
@@ -300,10 +300,11 @@ export async function getDayHours(dateKey: string): Promise<DayHours> {
   const [y, m, d] = dateKey.split("-").map(Number);
   const weekday = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
   const holidayResult = await query<HolidayRow>(
-    `SELECT 1 FROM holidays WHERE holiday_date = $1`,
+    `SELECT * FROM holidays WHERE holiday_date = $1`,
     [dateKey],
   );
-  return scheduleHoursForWeekday(weekday, holidayResult.rows.length > 0);
+  const holiday = holidayResult.rows[0];
+  return scheduleHoursForWeekday(weekday, !!holiday, holiday?.closed ?? false);
 }
 
 /** 여러 날짜의 운영시간을 한 번의 공휴일 조회로 계산 (그리드 렌더링용). */
@@ -314,12 +315,13 @@ export async function getDayHoursForRange(
     `SELECT * FROM holidays WHERE holiday_date = ANY($1)`,
     [dateKeys],
   );
-  const holidaySet = new Set(result.rows.map((r) => r.holiday_date));
+  const holidayMap = new Map(result.rows.map((r) => [r.holiday_date, r]));
   const map: Record<string, DayHours> = {};
   for (const key of dateKeys) {
     const [y, m, d] = key.split("-").map(Number);
     const weekday = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
-    map[key] = scheduleHoursForWeekday(weekday, holidaySet.has(key));
+    const holiday = holidayMap.get(key);
+    map[key] = scheduleHoursForWeekday(weekday, !!holiday, holiday?.closed ?? false);
   }
   return map;
 }

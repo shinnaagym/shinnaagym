@@ -14,12 +14,13 @@ export interface TakenSlot {
   hour: number;
 }
 
-async function listHolidayDateSetInRange(fromKey: string, toKey: string): Promise<Set<string>> {
-  const result = await query<{ holiday_date: string }>(
-    `SELECT holiday_date FROM holidays WHERE holiday_date >= $1 AND holiday_date <= $2`,
+/** 날짜 -> closed(설날·추석 연휴처럼 완전 휴무인지) 맵. 키가 있으면 공휴일. */
+async function listHolidayMapInRange(fromKey: string, toKey: string): Promise<Map<string, boolean>> {
+  const result = await query<{ holiday_date: string; closed: boolean }>(
+    `SELECT holiday_date, closed FROM holidays WHERE holiday_date >= $1 AND holiday_date <= $2`,
     [fromKey, toKey],
   );
-  return new Set(result.rows.map((r) => r.holiday_date));
+  return new Map(result.rows.map((r) => [r.holiday_date, r.closed]));
 }
 
 /**
@@ -47,7 +48,7 @@ export async function getTakenSlots(): Promise<TakenSlot[]> {
   const dateKeys: string[] = [];
   for (let d = minDate; d <= windowEnd; d = addDaysToKey(d, 1)) dateKeys.push(d);
 
-  const [reservationsResult, sessionsResult, coaches, workingHours, holidaySet, dutyOverridesByDate] =
+  const [reservationsResult, sessionsResult, coaches, workingHours, holidayMap, dutyOverridesByDate] =
     await Promise.all([
       query<{ date: string; hour: number }>(
         `SELECT reservation_date AS date, reservation_hour AS hour FROM reservations WHERE reservation_date >= $1`,
@@ -66,7 +67,7 @@ export async function getTakenSlots(): Promise<TakenSlot[]> {
       ),
       listCoaches(true),
       getCoachWorkingHours(),
-      listHolidayDateSetInRange(minDate, windowEnd),
+      listHolidayMapInRange(minDate, windowEnd),
       getDutyOverridesForDates(dateKeys),
     ]);
 
@@ -74,12 +75,12 @@ export async function getTakenSlots(): Promise<TakenSlot[]> {
   const taken: TakenSlot[] = reservationsResult.rows.map((r) => ({ date: r.date, hour: r.hour }));
 
   for (const dateKey of dateKeys) {
-    const hours = businessHours(dateKey, holidaySet.has(dateKey));
-    if (hours.length === 0) continue; // 일요일은 영업하지 않는다.
+    const hours = businessHours(dateKey, holidayMap.has(dateKey), holidayMap.get(dateKey) ?? false);
+    if (hours.length === 0) continue; // 일요일·설날·추석 연휴는 영업하지 않는다.
     const weekdayIdx = weekdayIndexMonFirst(dateKey);
     // 토요일·공휴일은 평일 근무시간표 대신 당직제로 운영된다 — 그날 공식
     // 당직자로 배정된 코치만 후보가 될 수 있다(getCoachAvailability와 같은 기준).
-    const isDutyDay = weekdayIdx >= 5 || holidaySet.has(dateKey);
+    const isDutyDay = weekdayIdx >= 5 || holidayMap.has(dateKey);
     const dutyCoachId = dutyOverridesByDate[dateKey]?.coachId ?? null;
     for (const hour of hours) {
       const anyCoachAvailable = coaches.some(

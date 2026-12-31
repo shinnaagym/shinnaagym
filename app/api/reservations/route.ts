@@ -28,11 +28,16 @@ export async function OPTIONS(req: NextRequest) {
 }
 
 // Public: returns which (date, hour) slots are already taken + which dates are
-// holidays(토요일처럼 9~15시로 단축 영업), no personal info.
+// holidays(토요일처럼 9~15시로 단축 영업) or closedDates(설날·추석 연휴처럼
+// 아예 쉬는 날, 일요일과 동일하게 취급), no personal info.
 export async function GET(req: NextRequest) {
   const [taken, holidays] = await Promise.all([getTakenSlots(), listHolidays()]);
   return NextResponse.json(
-    { taken, holidays: holidays.map((h) => h.holiday_date) },
+    {
+      taken,
+      holidays: holidays.map((h) => h.holiday_date),
+      closedDates: holidays.filter((h) => h.closed).map((h) => h.holiday_date),
+    },
     { headers: corsHeaders(req.headers.get("origin")) },
   );
 }
@@ -94,8 +99,11 @@ export async function POST(req: NextRequest) {
   }
 
   const hourNum = Number(hour);
-  const isHoliday = (await listHolidays()).some((h) => h.holiday_date === date);
-  if (!Number.isInteger(hourNum) || !businessHours(date, isHoliday).includes(hourNum)) {
+  const holiday = (await listHolidays()).find((h) => h.holiday_date === date);
+  if (
+    !Number.isInteger(hourNum) ||
+    !businessHours(date, !!holiday, holiday?.closed ?? false).includes(hourNum)
+  ) {
     return NextResponse.json({ error: "예약 시간을 올바르게 선택해주세요." }, { status: 400, headers: cors });
   }
 

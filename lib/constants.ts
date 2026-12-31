@@ -280,11 +280,16 @@ export const COACH_COLOR_PALETTE: CoachColorStyle[] = [
 export const SCHEDULE_WEEKDAY_HOURS = { start: 9, end: 22 } as const; // 월~금
 export const SCHEDULE_SATURDAY_HOURS = { start: 9, end: 15 } as const; // 토요일 · 공휴일
 
-// 사전예약 폼에서 고를 수 있는 시간대. 일요일은 휴무라 예약을 받지 않고,
-// 토요일·공휴일은 15시까지만 영업하므로 마지막 예약 가능 시간이 14시(14:00~15:00)까지로 줄어든다.
-export function businessHours(dateKey?: string | null, isHoliday = false): number[] {
+// 사전예약 폼에서 고를 수 있는 시간대. 일요일과 설날·추석 연휴(isClosedHoliday)는
+// 휴무라 예약을 받지 않고, 토요일·그 외 공휴일은 15시까지만 영업하므로 마지막
+// 예약 가능 시간이 14시(14:00~15:00)까지로 줄어든다.
+export function businessHours(
+  dateKey?: string | null,
+  isHoliday = false,
+  isClosedHoliday = false,
+): number[] {
   const weekday = dateKey ? new Date(`${dateKey}T00:00:00`).getDay() : null;
-  if (weekday === 0) return [];
+  if (weekday === 0 || isClosedHoliday) return [];
   const end = weekday === 6 || isHoliday ? SCHEDULE_SATURDAY_HOURS.end : BUSINESS_END_HOUR;
   const hours: number[] = [];
   for (let h = BUSINESS_START_HOUR; h < end; h++) hours.push(h);
@@ -302,9 +307,17 @@ export interface DayHours {
   closed: boolean;
 }
 
-/** weekday: JS Date#getDay() 기준 (0=일 ~ 6=토). isHoliday는 holidays 테이블 조회 결과. */
-export function scheduleHoursForWeekday(weekday: number, isHoliday: boolean): DayHours {
-  if (weekday === 0) return { start: 0, end: 0, closed: true }; // 일요일 휴무
+/**
+ * weekday: JS Date#getDay() 기준 (0=일 ~ 6=토). isHoliday는 holidays 테이블
+ * 조회 결과(행이 있으면 true). isClosedHoliday는 그 공휴일 행의 closed
+ * 컬럼(설날·추석 연휴처럼 아예 쉬는 날이면 true) — 일요일과 똑같이 취급한다.
+ */
+export function scheduleHoursForWeekday(
+  weekday: number,
+  isHoliday: boolean,
+  isClosedHoliday = false,
+): DayHours {
+  if (weekday === 0 || isClosedHoliday) return { start: 0, end: 0, closed: true }; // 일요일·설날·추석 연휴 휴무
   if (weekday === 6 || isHoliday) {
     return { ...SCHEDULE_SATURDAY_HOURS, closed: false };
   }

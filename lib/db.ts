@@ -85,22 +85,22 @@ let schemaReady: Promise<void> | null = null;
 
 // 2026년 대한민국 공휴일 추정치(설날·부처님오신날·추석 등 음력 기반 날짜는 추정입니다).
 // 정확한 날짜는 관리자 화면(공휴일 관리)에서 언제든 추가·삭제할 수 있습니다.
-const SEED_HOLIDAYS_2026: Array<[string, string]> = [
-  ["2026-01-01", "신정"],
-  ["2026-02-16", "설날 연휴"],
-  ["2026-02-17", "설날"],
-  ["2026-02-18", "설날 연휴"],
-  ["2026-03-01", "삼일절"],
-  ["2026-05-05", "어린이날"],
-  ["2026-05-24", "부처님오신날(추정)"],
-  ["2026-06-06", "현충일"],
-  ["2026-08-15", "광복절"],
-  ["2026-09-24", "추석 연휴(추정)"],
-  ["2026-09-25", "추석(추정)"],
-  ["2026-09-26", "추석 연휴(추정)"],
-  ["2026-10-03", "개천절"],
-  ["2026-10-09", "한글날"],
-  ["2026-12-25", "성탄절"],
+const SEED_HOLIDAYS_2026: Array<[string, string, boolean]> = [
+  ["2026-01-01", "신정", false],
+  ["2026-02-16", "설날 연휴", true],
+  ["2026-02-17", "설날", true],
+  ["2026-02-18", "설날 연휴", true],
+  ["2026-03-01", "삼일절", false],
+  ["2026-05-05", "어린이날", false],
+  ["2026-05-24", "부처님오신날(추정)", false],
+  ["2026-06-06", "현충일", false],
+  ["2026-08-15", "광복절", false],
+  ["2026-09-24", "추석 연휴(추정)", true],
+  ["2026-09-25", "추석(추정)", true],
+  ["2026-09-26", "추석 연휴(추정)", true],
+  ["2026-10-03", "개천절", false],
+  ["2026-10-09", "한글날", false],
+  ["2026-12-25", "성탄절", false],
 ];
 
 // 2027년 대한민국 공휴일 추정치(설날·부처님오신날·추석 등 음력 기반 날짜는 추정입니다).
@@ -108,23 +108,23 @@ const SEED_HOLIDAYS_2026: Array<[string, string]> = [
 // 추석 연휴가 일요일과 겹치면(2027년엔 설날 연휴 마지막 날인 2/7이 일요일) 대체공휴일을
 // 함께 넣었다(2/8 월요일). 그 외 공휴일(삼일절·현충일·광복절·개천절)이 토·일요일과
 // 겹치는 경우의 대체공휴일은 넣지 않았습니다 — 필요하면 관리자가 직접 추가하세요.
-const SEED_HOLIDAYS_2027: Array<[string, string]> = [
-  ["2027-01-01", "신정"],
-  ["2027-02-05", "설날 연휴"],
-  ["2027-02-06", "설날"],
-  ["2027-02-07", "설날 연휴"],
-  ["2027-02-08", "설날 대체공휴일"],
-  ["2027-03-01", "삼일절"],
-  ["2027-05-05", "어린이날"],
-  ["2027-05-13", "부처님오신날(추정)"],
-  ["2027-06-06", "현충일"],
-  ["2027-08-15", "광복절"],
-  ["2027-09-14", "추석 연휴(추정)"],
-  ["2027-09-15", "추석(추정)"],
-  ["2027-09-16", "추석 연휴(추정)"],
-  ["2027-10-03", "개천절"],
-  ["2027-10-09", "한글날"],
-  ["2027-12-25", "성탄절"],
+const SEED_HOLIDAYS_2027: Array<[string, string, boolean]> = [
+  ["2027-01-01", "신정", false],
+  ["2027-02-05", "설날 연휴", true],
+  ["2027-02-06", "설날", true],
+  ["2027-02-07", "설날 연휴", true],
+  ["2027-02-08", "설날 대체공휴일", true],
+  ["2027-03-01", "삼일절", false],
+  ["2027-05-05", "어린이날", false],
+  ["2027-05-13", "부처님오신날(추정)", false],
+  ["2027-06-06", "현충일", false],
+  ["2027-08-15", "광복절", false],
+  ["2027-09-14", "추석 연휴(추정)", true],
+  ["2027-09-15", "추석(추정)", true],
+  ["2027-09-16", "추석 연휴(추정)", true],
+  ["2027-10-03", "개천절", false],
+  ["2027-10-09", "한글날", false],
+  ["2027-12-25", "성탄절", false],
 ];
 
 // 스키마 마이그레이션(테이블 생성 + 60여 개 ALTER/INDEX 체크)을 매 콜드 스타트마다
@@ -134,7 +134,7 @@ const SEED_HOLIDAYS_2027: Array<[string, string]> = [
 // 무거운 CREATE/ALTER 블록 전체는 건너뛴다. 아래 마이그레이션 내용을 바꿀
 // 때는(컬럼/인덱스 추가 등) 반드시 이 숫자를 올려야 다음 콜드 스타트에서
 // 실제로 적용된다.
-const SCHEMA_VERSION = 74;
+const SCHEMA_VERSION = 75;
 
 function runFullMigration(): Promise<void> {
   return getPool()
@@ -163,7 +163,8 @@ function runFullMigration(): Promise<void> {
 
         CREATE TABLE IF NOT EXISTS holidays (
           holiday_date TEXT PRIMARY KEY,
-          name TEXT NOT NULL
+          name TEXT NOT NULL,
+          closed BOOLEAN NOT NULL DEFAULT false
         );
 
         CREATE TABLE IF NOT EXISTS members (
@@ -658,6 +659,7 @@ function runFullMigration(): Promise<void> {
             ALTER TABLE assessments ADD COLUMN IF NOT EXISTS quickdash_answers JSONB NOT NULL DEFAULT '{}'::jsonb;
             ALTER TABLE assessments ADD COLUMN IF NOT EXISTS koos12_answers JSONB NOT NULL DEFAULT '{}'::jsonb;
             ALTER TABLE assessments ADD COLUMN IF NOT EXISTS faam_adl_answers JSONB NOT NULL DEFAULT '{}'::jsonb;
+            ALTER TABLE holidays ADD COLUMN IF NOT EXISTS closed BOOLEAN NOT NULL DEFAULT false;
             ALTER TABLE assessments ADD COLUMN IF NOT EXISTS faam_sports_answers JSONB NOT NULL DEFAULT '{}'::jsonb;
             ALTER TABLE assessments ADD COLUMN IF NOT EXISTS nprs_rest INTEGER;
             ALTER TABLE assessments ADD COLUMN IF NOT EXISTS nprs_activity INTEGER;
@@ -1336,17 +1338,21 @@ function runFullMigration(): Promise<void> {
             `,
           ),
           getPool().query(
-            `INSERT INTO holidays (holiday_date, name) VALUES ${SEED_HOLIDAYS_2026.map(
-              (_, i) => `($${i * 2 + 1}, $${i * 2 + 2})`,
+            // 이름은 대표가 설정 화면에서 고쳤을 수 있어 그대로 두고, closed(완전
+            // 휴무 여부)만 시드값으로 맞춘다 — 이미 배포된 2026/2027년 공휴일
+            // 행은 ALTER로 막 생긴 closed 컬럼이 기본값 false라서, 이 UPDATE가
+            // 없으면 설날·추석 연휴가 "단축 영업"으로 남는다.
+            `INSERT INTO holidays (holiday_date, name, closed) VALUES ${SEED_HOLIDAYS_2026.map(
+              (_, i) => `($${i * 3 + 1}, $${i * 3 + 2}, $${i * 3 + 3})`,
             ).join(", ")}
-             ON CONFLICT (holiday_date) DO NOTHING;`,
+             ON CONFLICT (holiday_date) DO UPDATE SET closed = EXCLUDED.closed;`,
             SEED_HOLIDAYS_2026.flat(),
           ),
           getPool().query(
-            `INSERT INTO holidays (holiday_date, name) VALUES ${SEED_HOLIDAYS_2027.map(
-              (_, i) => `($${i * 2 + 1}, $${i * 2 + 2})`,
+            `INSERT INTO holidays (holiday_date, name, closed) VALUES ${SEED_HOLIDAYS_2027.map(
+              (_, i) => `($${i * 3 + 1}, $${i * 3 + 2}, $${i * 3 + 3})`,
             ).join(", ")}
-             ON CONFLICT (holiday_date) DO NOTHING;`,
+             ON CONFLICT (holiday_date) DO UPDATE SET closed = EXCLUDED.closed;`,
             SEED_HOLIDAYS_2027.flat(),
           ),
         ]),
@@ -1490,6 +1496,7 @@ export interface AdminDeviceRow {
 export interface HolidayRow {
   holiday_date: string;
   name: string;
+  closed: boolean;
 }
 
 export type MemberStatus = "active" | "inactive";
