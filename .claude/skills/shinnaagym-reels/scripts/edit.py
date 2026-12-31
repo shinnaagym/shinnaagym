@@ -101,7 +101,9 @@ def captions(P):
     check_captions(P)
     d = Path(P["work"]) / "자막"
     d.mkdir(parents=True, exist_ok=True)
-    sp.run(["node", HERE / "text_png.js", "caption", d, str(zoom(P))], input=json.dumps([x for *_, x in C]), text=True, check=True)
+    # "caption_style": "담백"이면 상자 없는 얇은 글자. 밝은 화면에 놓이는 자막 번호는 caption_dark에 적는다
+    items = [{"x": x, "dark": j in P.get("caption_dark", [])} for j, (*_, x) in enumerate(C)] if P.get("caption_style") == "담백" else [x for *_, x in C]
+    sp.run(["node", HERE / "text_png.js", "caption", d, str(zoom(P))], input=json.dumps(items), text=True, check=True)
     fx_captions(P, C, d)
 
 
@@ -110,7 +112,7 @@ def fx(P):
     return {int(k): v for k, v in P.get("caption_fx", {}).items()}
 
 
-FX_KINDS = ("pop", "slam", "gold", "wave", "spread", "tumble", "grow")
+FX_KINDS = ("pop", "slam", "gold", "wave", "spread", "tumble", "grow", "soft")
 
 
 def fx_captions(P, C, d):
@@ -122,7 +124,7 @@ def fx_captions(P, C, d):
     bad("강조 표시(** 또는 !!)가 없는 움직이는 자막", [j for j in F if plain(C[j][2]) == C[j][2]])
     bad("강조하는 말이 자막 밖", [j for j, v in F.items() if not C[j][0] - 1 <= v[1] * FPS < C[j][1] - 8])
     o = sorted(F)
-    bad("같은 움직임 연달아", [f"{a}~{b}" for a, b in zip(o, o[1:]) if F[a][0] == F[b][0]])
+    bad("같은 움직임 연달아", [f"{a}~{b}" for a, b in zip(o, o[1:]) if F[a][0] == F[b][0] != "soft"])
     if FAIL:
         return
     data = {j: {"x": C[j][2], "fx": v[0], "at": max(0, round(v[1] - C[j][0] / FPS, 3)), "d": (C[j][1] - C[j][0]) / FPS,
