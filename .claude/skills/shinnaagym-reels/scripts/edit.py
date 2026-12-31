@@ -101,8 +101,8 @@ def captions(P):
     check_captions(P)
     d = Path(P["work"]) / "자막"
     d.mkdir(parents=True, exist_ok=True)
-    # "caption_style": "담백"이면 상자 없는 얇은 글자. 밝은 화면에 놓이는 자막 번호는 caption_dark에 적는다
-    items = [{"x": x, "dark": j in P.get("caption_dark", [])} for j, (*_, x) in enumerate(C)] if P.get("caption_style") == "담백" else [x for *_, x in C]
+    # 기본은 상자 없는 담백 자막. 예전 크림 상자 자막은 "caption_style": "상자". 밝은 화면에 놓이는 자막 번호는 caption_dark에 적는다
+    items = [{"x": x, "dark": j in P.get("caption_dark", [])} for j, (*_, x) in enumerate(C)] if plain_style(P) else [x for *_, x in C]
     sp.run(["node", HERE / "text_png.js", "caption", d, str(zoom(P))], input=json.dumps(items), text=True, check=True)
     fx_captions(P, C, d)
 
@@ -110,6 +110,10 @@ def captions(P):
 def fx(P):
     """caption_fx {"자막 번호": [움직임, 강조하는 말이 나오는 완성본 초, 밝은 화면이면 true]}"""
     return {int(k): v for k, v in P.get("caption_fx", {}).items()}
+
+
+def plain_style(P):
+    return P.get("caption_style", "담백") == "담백"
 
 
 FX_KINDS = ("pop", "slam", "gold", "wave", "spread", "tumble", "grow", "soft")
@@ -123,6 +127,9 @@ def fx_captions(P, C, d):
     bad("모르는 움직임", [f"{j}:{v[0]}" for j, v in F.items() if v[0] not in FX_KINDS])
     bad("강조 표시(** 또는 !!)가 없는 움직이는 자막", [j for j in F if plain(C[j][2]) == C[j][2]])
     bad("강조하는 말이 자막 밖", [j for j, v in F.items() if not C[j][0] - 1 <= v[1] * FPS < C[j][1] - 8])
+    if plain_style(P):
+        bad("담백 자막에 큰 움직임(soft만 가능)", [f"{j}:{v[0]}" for j, v in F.items() if v[0] != "soft"])
+        bad("담백 자막의 강조가 15초에 1개보다 많음", sorted(F)[math.ceil(total(P) / FPS / 15):])
     o = sorted(F)
     bad("같은 움직임 연달아", [f"{a}~{b}" for a, b in zip(o, o[1:]) if F[a][0] == F[b][0] != "soft"])
     if FAIL:

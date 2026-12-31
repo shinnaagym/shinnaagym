@@ -16,7 +16,7 @@ function glyph(q,x,y,s,a,col,rot=0,sk=0,sx=1,bare=0){if(a<=0||s<=0)return;g.save
 function star(x,y,r,a){if(a<=0||r<=0)return;g.save();g.globalAlpha=cl(a);g.translate(x,y);g.shadowColor=GOLD;g.shadowBlur=18*Z;g.fillStyle='#FFF6D8';g.beginPath();for(let i=0;i<8;i++){const q=i*Math.PI/4,R=i%2?r*.18:r;g.lineTo(Math.cos(q)*R,Math.sin(q)*R)}g.closePath();g.fill();g.restore()}
 // soft: 크기는 그대로, 강조하는 말만 색이 다르고 말하는 순간에 살며시 나온다(담백 자막)
 function drawSoft(o,t){g.setTransform(Z,0,0,Z,0,0);g.clearRect(0,0,W,H);const ch=layout(o),ox=W/2-ch.W/2,u=t+1/30-o.at;ch.forEach(q=>{const a=q.pre?1:out((u-(q.post?.12:0))/.3);if(a<=0)return;g.save();g.globalAlpha=a;g.font=font(q.z,700);g.lineJoin='round';g.textAlign='center';g.textBaseline='middle';const y=H/2+(1-a)*10;if(!o.dark){g.shadowColor='rgba(8,16,13,.6)';g.shadowBlur=14*Z;g.shadowOffsetY=2*Z;g.strokeStyle='rgba(22,36,31,.78)';g.lineWidth=7;g.strokeText(q.t,ox+q.x,y);g.shadowColor='transparent'}
- g.fillStyle=q.k?(o.dark?'#008A3E':'#9BEBB8'):o.dark?INK:'#FFFFFF';g.fillText(q.t,ox+q.x,y);g.restore()});return c.toDataURL('image/png')}
+ g.fillStyle=q.k?(q.col=='#FF4B36'||q.col=='#E02020'?(o.dark?'#E02020':'#FFA598'):o.dark?'#008A3E':'#9BEBB8'):o.dark?INK:'#FFFFFF';g.fillText(q.t,ox+q.x,y);g.restore()});return c.toDataURL('image/png')}
 function drawT(n,t){if(D[n].fx=='soft')return drawSoft(D[n],t);const o=D[n],ch=layout(o),y=H/2,u=t+1/30-o.at,key=ch.filter(q=>q.k),pre=ch.filter(q=>q.pre);g.setTransform(Z,0,0,Z,0,0);g.clearRect(0,0,W,H);ch.forEach(q=>q.dark=o.dark);
  const vis=pre.length?pre[pre.length-1].x+pre[pre.length-1].w/2:0; // 강조하는 말이 나오기 전에는 앞말을 가운데에 두었다가 옆으로 비켜 준다
  const ox=o.at>.1?L(W/2-vis/2,W/2-ch.W/2,out((u+.06)/.16)):W/2-ch.W/2;
