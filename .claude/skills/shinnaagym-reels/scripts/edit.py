@@ -10,6 +10,7 @@ HERE = Path(__file__).resolve().parent
 R, FPS = 48000, 30
 X264 = ["-r", "30", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-colorspace", "bt709",
         "-color_primaries", "bt709", "-color_trc", "bt709"]
+EN_DOWN = 104  # 영어 줄 그림이 한글 자막 그림보다 내려가는 정도(1080 기준)
 FAIL = []
 
 
@@ -104,6 +105,13 @@ def captions(P):
     # 기본은 상자 없는 담백 자막. 예전 크림 상자 자막은 "caption_style": "상자". 밝은 화면에 놓이는 자막 번호는 caption_dark에 적는다
     items = [{"x": x, "dark": j in P.get("caption_dark", [])} for j, (*_, x) in enumerate(C)] if plain_style(P) else [x for *_, x in C]
     sp.run(["node", HERE / "text_png.js", "caption", d, str(zoom(P))], input=json.dumps(items), text=True, check=True)
+    E = P.get("captions_en")
+    if E:
+        srt = P["srt"][:-4] + "_영어.srt"
+        Path(new(srt)).write_text("\n".join(f"{i}\n{ts(s)} --> {ts(e)}\n{x}\n" for i, ((s, e, _), x) in enumerate(zip(C, E), 1)))
+        light = {j for j, v in fx(P).items() if len(v) > 2 and v[2]} | set(P.get("caption_dark", []))
+        sp.run(["node", HERE / "text_png.js", "english", d, str(zoom(P))],
+               input=json.dumps([{"x": x, "dark": j in light} for j, x in enumerate(E)]), text=True, check=True)
     fx_captions(P, C, d)
 
 
@@ -159,6 +167,15 @@ def check_captions(P):
     bad("1초에 12자 넘는 자막", [x for s, e, x in C if n(x) / ((e - s) / FPS) > 12])
     bad("0.83초보다 짧은 자막", [x for s, e, x in C if (e - s) / FPS < .83])
     bad("줄 끝 마침표·쉼표", [x for *_, x in C if x[-1] in ".,"])
+    E = P.get("captions_en")  # 한글 자막 아래의 작은 영어 줄. 한글 자막과 같은 순서, 같은 개수
+    if not E:
+        bad("피짱 릴스에 영어 자막(captions_en)이 없음", ["captions_en"] if P.get("account") == "피짱" else [])
+        return
+    if len(E) != len(C):
+        sys.exit(f"영어 자막 {len(E)}개와 한글 자막 {len(C)}개의 개수가 달라요")
+    bad("42자 넘는 영어 자막", [x for x in E if len(x) > 42])
+    bad("1초에 20자 넘는 영어 자막", [x for (s, e, _), x in zip(C, E) if len(x) / ((e - s) / FPS) > 20])
+    bad("영어 자막의 한글·강조 기호·줄 끝 마침표·빈 줄", [x or "(빈 줄)" for x in E if not x.strip() or re.search(r"[가-힣]|\*\*|!!|[.,]$", x)])
 
 
 def rd(p):
@@ -539,6 +556,10 @@ def compose(P, clean=False):
             s, e = max(lo, s), min(hi, e)
             if s >= e:
                 continue
+            if P.get("captions_en"):  # 영어 줄은 한글 글자 바로 아래
+                cmd += ["-i", f"{P['work']}/자막/영어{j:02}.png"]; n += 1
+                f += f"[x{i}][{n}:v]overlay=0:{(caption_y(P, j)+EN_DOWN)*zoom(P)}:enable='between(n,{s-lo},{e-lo-1})'[x{i+1}];"
+                i += 1
             if j in F:  # 움직이는 강조 자막: 높이 420, 가운데가 보통 자막과 같다
                 cmd += ["-i", f"{P['work']}/자막/{j:02}.mov"]; n += 1
                 f += (f"[{n}:v]trim=start_frame={s-C[j][0]}:end_frame={e-C[j][0]},settb=1/30,setpts=N,"
