@@ -54,3 +54,5 @@ next-env.d.ts
 !/레퍼런스/.gitkeep
 /컨펌본/*
 !/컨펌본/.gitkeep
+
+__pycache__/
