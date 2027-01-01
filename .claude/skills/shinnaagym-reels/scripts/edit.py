@@ -182,53 +182,118 @@ def peak_rms(x, h=2400):
     return 10 * math.log10(max((c[h:] - c[:-h]).max() / h if len(m) > h else m.mean(), 1e-9))
 
 
-BAR, FIRST, LAST = 4 * 60 / 124, 2 * 60 / 124, 45  # '다시 시작' 한 마디 길이, 첫 마디 앞에서 잘린 길이, 마지막 마디
+# 배경음악 곡마다: 빠르기, 처음 터지는 마디, 조용해지는 마디, 가장 크게 터지는 마디, 끝 멜로디 마디
+SONGS = {"다시시작": (124, 6, 22, 28, 45), "정상으로": (140, 5, 33, 37, 50), "심장박동": (80, 3, 15, 17, 28),
+         "질주": (128, 5, 25, 29, 45), "승리": (108, 3, 21, 25, 38)}
 
 
-def song_plan(T):
-    """영상 길이 T초에 맞춰 이어 붙일 마디 [시작, 끝). 처음 멜로디와 마지막 네 마디는 늘 남기고 가운데만 덜거나 되풀이한다"""
-    # 끝 멜로디의 마지막 음이 영상이 끝나기 1.3~3.2초 전에 오게 한다
-    drop = math.ceil((LAST * BAR - FIRST + 1.5 * BAR / 4 + 1.3 - T) / BAR)
-    plan, at = [], 0
-    while drop < -16:  # 아주 긴 영상: 후렴(14~30마디)을 되풀이
-        plan.append((at, 30)); at, drop = 14, drop + 16
-    if drop:
-        o = min(30, LAST - 4 - drop)
-        o = 22 if 22 < o < 28 else o  # 조용한 대목 가운데서 끊지 않는다
-        if o < 2:
-            sys.exit("배경음악을 맞추기에는 영상이 너무 짧아요(약 12초부터)")
-        plan.append((at, o)); at = o + drop
-    return plan + [(at, None)]
+def song_plan(name, T, hit):
+    """곡의 가장 크게 터지는 순간이 영상 hit초에 오도록 이어 붙일 구간 [곡의 시작초, 끝초)을 만든다. 끝초 None은 곡 끝까지.
+    hit 앞은 조용한 시작과 긴장이 쌓이는 대목, hit 뒤는 가장 힘찬 대목과 끝 멜로디로 채운다"""
+    bpm, drop, calm, top, last = SONGS[name]
+    bar = 240 / bpm
+    at = lambda b: max(0, b * bar - bar / 2)  # 곡 파일은 첫 마디의 절반부터 시작한다
+    pre, need = [], hit - (top - calm) * bar
+    if need <= 0:
+        pre = [(at(top) - hit, at(top))]
+    else:
+        o = math.ceil((need + bar / 2) / bar - 1e-9)  # 앞에서 쓸 마디 수. 남는 만큼 맨 앞을 덜어 낸다
+        skip = o * bar - bar / 2 - need
+        if o < drop:
+            bars, fill = [(0, o)], 0
+        elif o < drop + 4:  # 잠깐 터졌다 꺼지면 어색하므로 조용한 대목을 늘린다
+            bars, fill = [(0, drop - 1)], o - drop + 1
+        else:
+            bars, fill = [(0, min(o, calm))], 0
+            while o > calm:  # 킬포인트가 아주 늦은 영상은 가운데를 되풀이
+                k = min(o - calm, calm - drop)
+                bars.append((calm - k, calm)); o -= k
+        while fill:
+            k = min(fill, top - 1 - calm)
+            bars.append((calm, calm + k)); fill -= k
+        pre = [(at(x), at(y)) for x, y in bars + [(calm, top)]]
+        while skip > 1e-6:
+            x, y = pre[0]
+            k = min(skip, y - x)
+            pre[0], skip = (x + k, y), skip - k
+            if pre[0][0] >= y - 1e-6:
+                pre.pop(0)
+    rest = T - hit
+    cutb = math.ceil(((last - top) * bar + 1.5 * bar / 4 + 1.3 - rest) / bar)  # 끝 음이 영상 끝나기 1.3초 전보다 앞에 오게
+    n = last - top
+    if cutb >= n:  # 킬포인트 뒤가 짧으면 힘찬 대목 그대로 끝에서 줄인다
+        return pre + [(at(top), None)]
+    if cutb > 0:
+        keep = n - cutb - min(2, n - cutb - 1)
+        return pre + [(at(top), at(top + keep)), (at(top + keep + cutb), None)]
+    post, start = [], top
+    while cutb < 0:
+        k = min(-cutb, n - 2)
+        post.append((at(start), at(last - 1))); start = last - 1 - k; cutb += k
+    return pre + post + [(at(start), None)]
 
 
-def bgm(P, n):
-    """배경음악을 영상 길이(n 샘플)에 맞춰 만들고 목소리 기준(-14.5 LUFS)보다 bgm_db만큼 작게 맞춘다"""
+def bgm(P, V):
+    """곡을 영상 길이와 킬포인트(bgm_hit)에 맞추고, 말할 때는 작게, 말이 없을 때는 크게 깐다"""
+    n, T = len(V), len(V) / R
+    name = Path(P["bgm"]).stem
+    if name not in SONGS:
+        sys.exit(f"모르는 배경음악이에요: {name} — {', '.join(SONGS)} 가운데서 고르세요")
+    if "bgm_hit" not in P:
+        sys.exit('"bgm_hit"에 킬포인트(결과 장면이 처음 나오는 완성본 초)를 적어 주세요. 없는 영상이면 false')
+    hit = T * .6 if P["bgm_hit"] is False else P["bgm_hit"]
+    if not 1 <= hit <= T - 1:
+        sys.exit("bgm_hit은 영상 시작 1초 뒤부터 끝나기 1초 전 사이여야 해요")
     raw = sp.run(["ffmpeg", "-v", "error", "-i", P["bgm"], "-ar", str(R), "-ac", "2",
                   "-af", "equalizer=f=2200:t=o:w=1.6:g=-3", "-f", "f32le", "-"], capture_output=True, check=True).stdout
     S = np.frombuffer(raw, np.float32).reshape(-1, 2).astype(float)
-    M, pos, x = np.zeros((n, 2)), 0, int(.02 * R)
-    plan = song_plan(n / R)
+    bar, calm = 240 / SONGS[name][0], SONGS[name][2]
+    if name == "다시시작":  # 이 곡은 터지기 직전이 커서, 조용한 대목을 눌러 차이를 만든다
+        S[round((calm - .5) * bar * R):round((SONGS[name][3] - .5) * bar * R)] *= 10 ** (-8 / 20)
+    M, pos, x, hits = np.zeros((n, 2)), 0.0, int(.02 * R), []
+    plan = song_plan(name, T, hit)
+    top = SONGS[name][3] * 240 / SONGS[name][0] - 120 / SONGS[name][0]
     for i, (a, b) in enumerate(plan):
-        s = max(0, round((a * BAR - FIRST) * R))
-        e = len(S) if b is None else round((b * BAR - FIRST) * R)
-        lead = x if i else 0  # 이음매는 박자 바로 앞 0.02초 동안 겹쳐 잇는다
+        if abs(a - top) < 1e-6:
+            hits.append(pos)
+        s, e = round(a * R), len(S) if b is None else round(b * R)
+        lead = min(s, x) if i else 0  # 이음매는 박자 바로 앞 0.02초 동안 겹쳐 잇는다
         seg = S[s - lead:e].copy()
-        if lead:
-            seg[:x] *= np.sin(np.linspace(0, np.pi / 2, x))[:, None]
+        k = lead or x
+        seg[:k] *= np.sin(np.linspace(0, np.pi / 2, k))[:, None]
         if b is not None:
             seg[-x:] *= np.cos(np.linspace(0, np.pi / 2, x))[:, None]
-        p = pos - lead
+        p = round(pos * R) - lead
         k = min(len(seg), n - p)
-        M[p:p + k] += seg[:k]
-        pos += e - s
+        if k > 0:
+            M[p:p + k] += seg[:k]
+        pos += (e - s) / R
+    # 말하는 곳: 0.05초마다 재고, 0.8초보다 짧은 쉼은 말로 본다
+    h = R // 20
+    talk = np.array([(V[i:i + h] ** 2).mean() > 10 ** -3.6 for i in range(0, n, h)])
+    idx = np.flatnonzero(talk)
+    for a, b in zip(idx, idx[1:]):
+        if b - a <= 16:
+            talk[a:b] = True
+    quiet = not talk.any()
+    rel = P.get("bgm_db", -3 if quiet else -18)
+    up = 0 if quiet else P.get("bgm_up", 9)
+    g = np.convolve(np.pad(np.where(talk, 0., up), 4, "edge"), np.ones(9) / 9, "valid")  # 0.45초에 걸쳐 오르내림
+    g[talk] = np.minimum(g[talk], 1.5)
+    i = math.ceil(hit * R / h)
+    near = slice(i, i + 12)  # 킬포인트에서 말이 없으면 바로 커진다
+    g[near] = np.where(talk[near], g[near], up)
+    gain = np.interp(np.arange(n) / h, np.arange(len(g)) + .5, g)
     k = int(.6 * R)
     M[-k:] *= np.linspace(1, 0, k)[:, None]
     wr(new(P["bgm_track"]), M)
-    rel = P.get("bgm_db", -18)
-    M *= 10 ** ((-14.5 + rel - loud(P["bgm_track"])[0]) / 20)
+    M *= 10 ** ((-14.5 + rel - loud(P["bgm_track"])[0] + gain[:, None]) / 20)
     wr(P["bgm_track"], M)
-    print("배경음악 마디", plan, "| 목소리 기준보다", round(loud(P["bgm_track"])[0] + 14.5, 1), "dB")
-    bad("배경음악이 목소리에 비해 큼(-15dB보다 작아야 함)", [rel] if rel > -15 and not P.get("voice_ref") else [])
+    db = lambda a, b: 20 * math.log10(max(np.sqrt((M[int(max(0, a) * R):int(b * R)] ** 2).mean()), 1e-6))
+    print(f"배경음악 {name} | 가장 크게 터지는 순간 {[round(t, 2) for t in hits]}초 (킬포인트 {hit:.2f}초)"
+          f" | 앞 2초 {db(hit - 2, hit):.0f}dB → 뒤 2초 {db(hit, hit + 2):.0f}dB | 이어 붙인 구간 {[(round(a, 1), b and round(b, 1)) for a, b in plan]}")
+    bad("배경음악이 킬포인트와 0.05초 넘게 어긋남", [] if any(abs(t - hit) < .05 for t in hits) else [hits])
+    bad("말할 때 배경음악이 큼(-15dB보다 작아야 함)", [rel] if rel > -15 and not quiet else [])
 
 
 def wr(p, M):
@@ -274,7 +339,7 @@ def sfx(P):
     wr(P["sfx_track"], M)
     bed = bool(P.get("bgm"))
     if bed:
-        bgm(P, len(V))
+        bgm(P, V)
     elif P.get("bgm") is not False:  # 대표가 빼 달라고 한 영상만 "bgm": false
         bad("배경음악 빠짐", ['프로젝트 파일에 "bgm"과 "bgm_track"을 적어 주세요'])
     ff("-i", P["cut_voice"], "-i", P["sfx_track"], *(["-i", P["bgm_track"]] if bed else []), "-filter_complex",
