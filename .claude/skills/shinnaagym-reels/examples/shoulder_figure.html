@@ -1,0 +1,40 @@
+<!doctype html><meta charset=utf-8><canvas id=c></canvas><script>
+// 블로그용 어깨 그림: 뒤에서 본 오른쪽 어깨(오른쪽=바깥쪽). 팔이 오르면 날개뼈 아래 끝이 바깥으로 돌아 나온다.
+const INK='#16241F',CO='#E2734F',BONE='#FFFDF8',SKIN='#F3EBDD',GR='#00A24B';
+const c=document.getElementById('c'),x=c.getContext('2d'),R=Math.PI/180;
+const cl=(v,a=0,b=1)=>Math.min(b,Math.max(a,v)),E=v=>{v=cl(v);return v*v*(3-2*v)},mix=(a,b,k)=>a+(b-a)*k;
+function sh(d,f,s=INK,w=8){const q=new Path2D(d);if(f){x.fillStyle=f;x.fill(q)}if(s){x.strokeStyle=s;x.lineWidth=w;x.lineJoin=x.lineCap='round';x.stroke(q)}}
+function txt(s,X,Y,z=44,f=INK,al='center',w=700){x.fillStyle=f;x.font=`${w} ${z}px Pretendard`;x.textAlign=al;x.fillText(s,X,Y)}
+function lead(x1,y1,x2,y2){x.strokeStyle=INK;x.lineWidth=4;x.beginPath();x.moveTo(x1,y1);x.lineTo(x2,y2);x.stroke();x.fillStyle=INK;x.beginPath();x.arc(x2,y2,8,0,7);x.fill()}
+// arm: 팔 각도(0=내림), sc: 날개뼈 회전, o: {ghost, scapFill, cap}
+const C=[330,420],GL=[172,-92];
+const head=sc=>{const a=-sc*R;return[C[0]+GL[0]*Math.cos(a)-GL[1]*Math.sin(a),C[1]+GL[0]*Math.sin(a)+GL[1]*Math.cos(a)]};
+function limb(H,arm,w,col){const d=[Math.sin(arm*R),Math.cos(arm*R)];x.strokeStyle=col;x.lineWidth=w;x.lineCap='round';x.beginPath();x.moveTo(H[0]+d[1]*14,H[1]-d[0]*14);x.lineTo(H[0]+d[0]*440,H[1]+d[1]*440);x.stroke()}
+function humerus(H,arm,f=BONE,s=INK,dash){x.save();x.translate(...H);x.rotate(-arm*R);if(dash)x.setLineDash([18,16]);
+ sh('M-46 -30 C-30 -62 24 -64 48 -36 C72 -22 74 14 58 44 C48 110 44 220 46 300 C50 330 78 350 74 380 C60 402 -20 402 -34 380 C-38 350 -6 330 -2 300 C0 220 -4 110 -18 52 C-52 40 -62 0 -46 -30Z',f,s,dash?6:8);x.restore()}
+function scap(sc,f){x.save();x.translate(...C);x.rotate(-sc*R);
+ sh('M-96 -152 C-60 -168 20 -140 70 -124 C96 -140 122 -140 126 -118 C130 -92 128 -66 116 -52 C96 -46 84 -40 74 -20 C40 60 -10 150 -44 214 C-58 232 -78 226 -82 206 C-96 90 -112 -40 -96 -152Z',f);
+ sh('M-104 -72 C-40 -84 40 -118 104 -158 C150 -184 206 -176 222 -150 C226 -134 208 -126 186 -132 C150 -140 120 -118 92 -98 C40 -66 -40 -48 -102 -50Z',f);x.restore()}
+function torso(){sh('M40 20 C40 110 60 160 150 196 C280 236 420 220 470 290 C500 340 492 420 462 520 C440 620 430 740 430 830 L0 830 L0 20Z',SKIN,null);
+ x.strokeStyle='#DDD0B8';x.lineWidth=13;x.lineCap='round';for(let i=0;i<7;i++){x.beginPath();x.moveTo(44,250+i*78);x.bezierCurveTo(170,206+i*78,350,240+i*78,394-Math.abs(i-4)*8,350+i*70);x.stroke()}
+ for(let i=0;i<10;i++){x.fillStyle=BONE;x.strokeStyle=INK;x.lineWidth=6;x.beginPath();x.roundRect(4,60+i*78,48,58,14);x.fill();x.stroke()}}
+function pose(arm,sc,o={}){const H=head(sc);x.save();x.beginPath();x.rect(0,-400,1400,1232);x.clip();torso();limb(H,arm,128,SKIN);
+ if(o.ghost!=null){humerus(H,o.ghost,null,GR,1)}
+ humerus(H,arm);if(o.cap){x.fillStyle=CO;x.globalAlpha=.8;x.beginPath();x.ellipse(H[0]-8,H[1],88,76,0,0,7);x.fill();x.globalAlpha=1;humerus(H,arm,null)}
+ scap(sc,o.f||BONE);x.restore();return H}
+function arc(H,a0,a1,r,col,w=10){const p=a=>[H[0]+Math.sin(a*R)*r,H[1]+Math.cos(a*R)*r];x.strokeStyle=x.fillStyle=col;x.lineWidth=w;x.beginPath();for(let i=0;i<=30;i++)x.lineTo(...p(mix(a0,a1-4,i/30)));x.stroke();
+ const e=p(a1),d=[Math.cos(a1*R),-Math.sin(a1*R)],n=[-d[1],d[0]];x.beginPath();x.moveTo(e[0]+d[0]*12,e[1]+d[1]*12);x.lineTo(e[0]-d[0]*24+n[0]*22,e[1]-d[1]*24+n[1]*22);x.lineTo(e[0]-d[0]*24-n[0]*22,e[1]-d[1]*24-n[1]*22);x.fill()}
+const PEACH='#F6C9B8';
+window.drawT=(k,t)=>{const V=k=='v1',W=1080,Hh=V?1350:960;c.width=W;c.height=Hh;x.clearRect(0,0,W,Hh);
+ if(V){ // 함께 도는 움직임: 내림 -> 올림 -> 내림 (6초)
+  x.fillStyle='#fff';x.fillRect(0,0,W,Hh);const q=t<.6?0:t<3?E((t-.6)/2.4):t<3.9?1:1-E((t-3.9)/2.1),arm=mix(8,160,q),sc=mix(0,52,q);
+  txt('팔이 올라갈 때',540,110,58);txt('날개뼈도 함께 돕니다',540,184,58,GR);
+  x.save();x.translate(110,470);pose(arm,sc,{f:PEACH});
+  const a=-sc*R,ix=C[0]-62*Math.cos(a)-220*Math.sin(a),iy=C[1]-62*Math.sin(a)+220*Math.cos(a);x.fillStyle=CO;x.beginPath();x.arc(ix,iy,20,0,7);x.fill();x.restore();
+  x.fillStyle=CO;x.beginPath();x.arc(330,1306,15,0,7);x.fill();txt('날개뼈 아래 끝의 움직임',360,1320,38,INK,'left',500);
+ }else if(k=='stiff'){x.save();x.translate(150,110);const H=pose(82,34,{cap:1});arc(H,20,74,330,CO);x.restore();
+  lead(700,120,598,300);txt('관절이 뻣뻣함',790,100,44,CO)
+ }else if(k=='assist'){x.save();x.translate(60,130);const H=pose(88,14,{ghost:140,f:PEACH});arc(H,97,132,330,GR);x.restore();
+  txt('도와주면',470,130,42,GR);txt('더 올라감',470,182,42,GR);lead(470,880,355,690);txt('날개뼈',550,912,44)}
+ return c.toDataURL('image/png')};
+</script>
