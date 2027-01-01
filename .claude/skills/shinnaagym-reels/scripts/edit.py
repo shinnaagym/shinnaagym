@@ -294,6 +294,37 @@ def song_plan(name, T, hit):
     return pre + post + [(at(start), None)]
 
 
+def under_voice(M, V, talk, h, hit, limit=-11.5):
+    """말하는 5초마다 음악이 목소리보다 limit dB 넘게 커지지 않게 그 자리만 낮춘다.
+    터지는 차이를 살리려고 킬포인트 앞은 3dB 더 작게 맞추고, 터지는 첫 0.5초는 재지도 낮추지도 않는다"""
+    n, k = len(talk), 50
+    e = lambda x: np.array([(x[j * h:j * h + h] ** 2).mean() for j in range(n)]) * talk
+    v, edge = e(V), [0, min(hit, n), min(hit + 10, n), n]
+    parts = [(edge[0], edge[1]), (edge[2], edge[3])]
+    cap = np.where(np.arange(n) < hit, limit - 3, limit)
+
+    def ratio(m):
+        b, out = e(m), np.full(n, -99.)
+        for a, z in parts:
+            for j in range(a, z):
+                s = slice(max(a, min(j - k, z - 2 * k)), min(z, max(j + k, a + 2 * k)))
+                if talk[s].sum() >= 20:  # 말이 1초도 안 되는 자리는 재지 않는다
+                    out[j] = 10 * math.log10(max(b[s].sum(), 1e-12) / max(v[s].sum(), 1e-12))
+        return out
+
+    for _ in range(8):
+        over = np.maximum(ratio(M.mean(1)) - cap, 0)
+        if not over.any():
+            break
+        for a, z in parts:  # 1초에 걸쳐 부드럽게
+            if z - a > 1:
+                over[a:z] = [over[max(a, j - k):min(z, j + k)].max() for j in range(a, z)]  # 넘친 5초 전체를 낮춘다
+                over[a:z] = np.convolve(np.pad(over[a:z], 10, "edge"), np.ones(21) / 21, "valid")
+        over[edge[2]:edge[2] + 8] *= np.linspace(0, 1, 8)[:len(over[edge[2]:edge[2] + 8])]
+        M = M * 10 ** (-np.interp(np.arange(len(M)) / h, np.arange(n) + .5, over)[:, None] / 20)
+    return M, ratio(M.mean(1)).max()
+
+
 def bgm(P, V):
     """곡을 영상 길이와 킬포인트(bgm_hit)에 맞추고, 말할 때는 작게, 말이 없을 때는 크게 깐다"""
     n, T = len(V), len(V) / R
@@ -366,7 +397,7 @@ def bgm(P, V):
         if b - a <= 16:
             talk[a:b] = True
     quiet = not talk.any()
-    rel = P.get("bgm_db", -3 if quiet else -18)
+    rel = P.get("bgm_db", -3 if quiet else -14)
     up = 0 if quiet else P.get("bgm_up", 9)
     g = np.convolve(np.pad(np.where(talk, 0., up), 4, "edge"), np.ones(9) / 9, "valid")  # 0.45초에 걸쳐 오르내림
     g[talk] = np.minimum(g[talk], 1.5)
@@ -385,6 +416,8 @@ def bgm(P, V):
     M[-k:] *= np.linspace(1, 0, k)[:, None]
     wr(new(P["bgm_track"]), M)
     M *= 10 ** ((-14.5 + rel - loud(P["bgm_track"])[0] + gain[:, None]) / 20)
+    if not quiet:
+        M, worst = under_voice(M, V, talk, h, i)
     wr(P["bgm_track"], M)
     db = lambda a, b: 20 * math.log10(max(np.sqrt((M[int(max(0, a) * R):int(b * R)] ** 2).mean()), 1e-6))
     print(f"배경음악 {name} | 가장 크게 터지는 순간 {[round(t, 2) for t in hits]}초 (킬포인트 {hit:.2f}초)"
@@ -394,7 +427,9 @@ def bgm(P, V):
         off = [(t, m, min((abs(a - t) for a, w, _ in flow if w == m), default=99)) for t, m in scenes if t]
         bad("음악이 바뀌는 자리가 장면과 1초 넘게 어긋남", [f"{t}초 {m} {d:.1f}초" for t, m, d in off if d > 1])
     bad("배경음악이 킬포인트와 0.05초 넘게 어긋남", [] if any(abs(t - hit) < .05 for t in hits) else [hits])
-    bad("말할 때 배경음악이 큼(-15dB보다 작아야 함)", [rel] if rel > -15 and not quiet else [])
+    if not quiet:
+        print(f"말할 때 배경음악은 목소리보다 가장 큰 5초에서도 {-worst:.1f}dB 작음")
+        bad("말할 때 배경음악이 큼(어느 5초를 재도 11dB 이상 작아야 함)", [round(worst, 1)] if worst > -11 else [])
 
 
 def wr(p, M):
