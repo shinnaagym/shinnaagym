@@ -17,6 +17,8 @@
   "sfx": [[2.4, "효과음/캡컷/07.wav", -4, "자막"]],
   "bgm": "효과음/배경음악/정상으로.flac",
   "bgm_hit": 3.5,
+  "bgm_scenes": [[0, "쌓임"]],
+  "bgm_stop": false,
   "bgm_track": "완성/배경음악_v1.wav",
   "sfx_track": "완성/효과음_v1.wav",
   "mix": "작업/최종소리_v1.wav",

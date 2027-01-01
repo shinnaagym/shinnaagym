@@ -187,9 +187,14 @@ SONGS = {"다시시작": (124, 6, 22, 28, 45), "정상으로": (140, 5, 33, 37, 
          "질주": (128, 5, 25, 29, 45), "승리": (108, 3, 21, 25, 38)}
 
 
-def long_plan(name, T, hit):
-    """song_plan을 늘린 것: [(조각, 시작초, 끝초)]. 조각은 곡, 또는 '쌓기' 폴더의 A 잔잔함·B 조금 쌓임·C 긴장·D 멈춤.
-    - 킬포인트가 15초 이후면: A → B → C → D로 천천히 쌓다가 터진다. 중간에 먼저 터지지 않는다
+MOOD = {"잔잔": "A", "쌓임": "B", "긴장": "C", "터짐": "곡"}
+
+
+def long_plan(name, T, hit, scenes=None, stop=False):
+    """song_plan을 늘린 것: [(조각, 시작초, 끝초)]. 조각은 곡, 또는 '쌓기' 폴더의 A 잔잔·B 쌓임·C 긴장·D 멈춤.
+    - scenes [[완성본 초, 분위기]]를 주면 장면대로 나눈다. 바뀌는 자리는 가장 가까운 반 마디에 맞춘다
+    - scenes가 없고 킬포인트가 15초 이후면: A → B → C를 정해진 비율로 쌓는다. 중간에 먼저 터지지 않는다
+    - stop이 참이면 터지기 직전 한 마디쯤(1.5~2.2초) 음악을 멈춘다
     - 킬포인트 뒤가 아주 길면: 힘찬 대목만 되풀이하지 않고 가라앉았다가 끝에서 한 번 더 올라온다"""
     bpm, drop, calm, top, last = SONGS[name]
     bar = 240 / bpm
@@ -202,14 +207,38 @@ def long_plan(name, T, hit):
     def piece(k, a, b):  # 킬포인트 기준 a~b초(음수)에 놓일 조각
         return (k, a % loop, a % loop + b - a)
 
-    if hit >= 15:
-        stop = bar if bar < 2.5 else bar / 2
-        n = (hit - stop) / bar
+    gap = (bar if bar < 2.5 else bar / 2) if stop else 0
+    still = [("D", 0, gap)] if stop else []
+    snap = lambda t: round((t - hit) / (bar / 2)) * bar / 2  # 킬포인트 기준 초, 반 마디 단위
+    before = [(t, m) for t, m in scenes or [] if t < hit]
+    if before:
+        marks = [-hit] + [min(snap(t), -gap) for t, _ in before[1:]] + [-gap]
+        pre = [piece(MOOD[m], a, b) for (_, m), a, b in zip(before, marks, marks[1:]) if b - a > 1e-6] + still
+    elif hit >= 15 or stop:
+        n = (hit - gap) / bar
         c = max(1, round(.27 * n)) * bar
         b = max(1, round(.33 * n)) * bar
-        pre = [piece("A", -hit, -stop - c - b), piece("B", -stop - c - b, -stop - c), piece("C", -stop - c, -stop), ("D", 0, stop)]
+        marks = [-hit, max(-hit, -gap - c - b), max(-hit, -gap - c), -gap]
+        pre = [piece(k, x, y) for k, x, y in zip("ABC", marks, marks[1:]) if y - x > 1e-6] + still
     need = (last - top - math.ceil(((last - top) * bar + 1.5 * bar / 4 + 1.3 - (T - hit)) / bar))
     strong = (last - 1 - top) // 8 * 8  # 처음에 쓸 힘찬 마디 수
+    after = [(t, m) for t, m in scenes or [] if t > hit]
+    if after and need >= 1:  # 킬포인트 뒤도 장면대로. 마지막은 늘 끝 멜로디
+        marks = [0] + [min(max(snap(t), 0), need * bar) for t, _ in after] + [need * bar]
+        post = []
+        for m, a, b in zip(["터짐"] + [m for _, m in after], marks, marks[1:]):
+            if b - a <= 1e-6:
+                continue
+            if m != "터짐":
+                post.append(piece(MOOD[m], a, b))
+                continue
+            while b - a > 1e-6:  # 힘찬 대목은 8마디(또는 16마디)씩 되풀이
+                x = a % (strong * bar)
+                x = 0 if strong * bar - x < 1e-6 else x
+                d = min(b - a, strong * bar - x)
+                post.append(("곡", at(top) + x, at(top) + x + d))
+                a += d
+        return pre + post + [("곡", at(last), None)]
     rest = need - strong - 4  # 끝 멜로디 앞에 힘찬 네 마디를 다시 넣는다
     if rest >= 5:
         low = round(.4 * rest) if rest >= 10 else 0
@@ -290,7 +319,15 @@ def bgm(P, V):
     if name == "다시시작":  # 이 곡은 터지기 직전이 커서, 조용한 대목을 눌러 차이를 만든다
         S[round((calm - .5) * bar * R):round((SONGS[name][3] - .5) * bar * R)] *= 10 ** (-8 / 20)
     M, pos, x, hits = np.zeros((n, 2)), 0.0, int(.02 * R), []
-    plan = long_plan(name, T, hit)
+    scenes, stop = P.get("bgm_scenes"), P.get("bgm_stop", False)
+    if scenes is None and hit >= 15:
+        sys.exit('"bgm_scenes"에 장면마다 어울리는 분위기를 적어 주세요. 예: [[0, "잔잔"], [8.2, "쌓임"], [17, "긴장"]]. 맞출 장면이 없으면 false')
+    if scenes:
+        if [t for t, _ in scenes] != sorted({t for t, _ in scenes}) or scenes[0][0] != 0 or scenes[-1][0] >= T:
+            sys.exit("bgm_scenes는 0초부터 시간 순서대로, 영상 길이 안에서 적어 주세요")
+        if any(m not in MOOD or (m == "터짐" and t < hit) for t, m in scenes):
+            sys.exit("분위기는 잔잔·쌓임·긴장, 그리고 킬포인트 뒤에서만 터짐을 쓸 수 있어요")
+    plan = long_plan(name, T, hit, scenes, stop)
     top = SONGS[name][3] * bar - bar / 2
     for i, (kind, a, b) in enumerate(plan):
         if kind == "곡" and abs(a - top) < 1e-6:
@@ -315,7 +352,7 @@ def bgm(P, V):
     t = 0
     for i, (kind, a, b) in enumerate(plan):
         d = (b if b is not None else T - t + a) - a
-        label = {"A": "잔잔", "B": "조금 쌓임", "C": "긴장", "D": "멈춤"}.get(kind, "터짐" if t >= hit - .01 else "도입")
+        label = {"A": "잔잔", "B": "쌓임", "C": "긴장", "D": "멈춤"}.get(kind, "터짐" if t >= hit - .01 else "도입")
         if flow and flow[-1][1] == label:
             flow[-1][2] = t + d
         else:
@@ -339,7 +376,7 @@ def bgm(P, V):
     if not quiet:  # 말 밑에 깔린 잔잔한 대목이 휴대폰에서도 들리게 조금 올린다
         lift = np.zeros(len(g))
         for t0, label, t1 in flow:
-            lift[int(t0 * R / h):math.ceil(t1 * R / h)] = {"잔잔": 5, "조금 쌓임": 3.5, "긴장": 1.5, "멈춤": 3}.get(label, 0)
+            lift[int(t0 * R / h):math.ceil(t1 * R / h)] = {"잔잔": 5, "쌓임": 3.5, "긴장": 1.5, "멈춤": 3}.get(label, 0)
         m = np.convolve(np.pad(lift, 10, "edge"), np.ones(21) / 21, "valid")
         m[i:] = lift[i:] if hit > 1 and not lift[i:].any() else m[i:]
         g = g + m
@@ -353,6 +390,9 @@ def bgm(P, V):
     print(f"배경음악 {name} | 가장 크게 터지는 순간 {[round(t, 2) for t in hits]}초 (킬포인트 {hit:.2f}초)"
           f" | 앞 2초 {db(hit - 2, hit):.0f}dB → 뒤 2초 {db(hit, hit + 2):.0f}dB")
     print("배경음악 흐름:", " → ".join(f"{a:.1f}~{min(b, T):.1f}초 {w}" for a, w, b in flow if a < T))
+    if scenes:
+        off = [(t, m, min((abs(a - t) for a, w, _ in flow if w == m), default=99)) for t, m in scenes if t]
+        bad("음악이 바뀌는 자리가 장면과 1초 넘게 어긋남", [f"{t}초 {m} {d:.1f}초" for t, m, d in off if d > 1])
     bad("배경음악이 킬포인트와 0.05초 넘게 어긋남", [] if any(abs(t - hit) < .05 for t in hits) else [hits])
     bad("말할 때 배경음악이 큼(-15dB보다 작아야 함)", [rel] if rel > -15 and not quiet else [])
 
