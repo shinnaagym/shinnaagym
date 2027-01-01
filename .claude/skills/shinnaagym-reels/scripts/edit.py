@@ -187,6 +187,38 @@ SONGS = {"다시시작": (124, 6, 22, 28, 45), "정상으로": (140, 5, 33, 37, 
          "질주": (128, 5, 25, 29, 45), "승리": (108, 3, 21, 25, 38)}
 
 
+def long_plan(name, T, hit):
+    """song_plan을 늘린 것: [(조각, 시작초, 끝초)]. 조각은 곡, 또는 '쌓기' 폴더의 A 잔잔함·B 조금 쌓임·C 긴장·D 멈춤.
+    - 킬포인트가 15초 이후면: A → B → C → D로 천천히 쌓다가 터진다. 중간에 먼저 터지지 않는다
+    - 킬포인트 뒤가 아주 길면: 힘찬 대목만 되풀이하지 않고 가라앉았다가 끝에서 한 번 더 올라온다"""
+    bpm, drop, calm, top, last = SONGS[name]
+    bar = 240 / bpm
+    at = lambda b: b * bar - bar / 2
+    base = [("곡", a, b) for a, b in song_plan(name, T, hit)]
+    cut = next(i for i, (_, a, _) in enumerate(base) if abs(a - at(top)) < 1e-6)
+    pre, post = base[:cut], base[cut:]
+    loop = 8 * bar  # A·B·C는 8마디가 끝없이 이어진다. 킬포인트에서 거꾸로 세어 화음을 맞춘다
+
+    def piece(k, a, b):  # 킬포인트 기준 a~b초(음수)에 놓일 조각
+        return (k, a % loop, a % loop + b - a)
+
+    if hit >= 15:
+        stop = bar if bar < 2.5 else bar / 2
+        n = (hit - stop) / bar
+        c = max(1, round(.27 * n)) * bar
+        b = max(1, round(.33 * n)) * bar
+        pre = [piece("A", -hit, -stop - c - b), piece("B", -stop - c - b, -stop - c), piece("C", -stop - c, -stop), ("D", 0, stop)]
+    need = (last - top - math.ceil(((last - top) * bar + 1.5 * bar / 4 + 1.3 - (T - hit)) / bar))
+    strong = (last - 1 - top) // 8 * 8  # 처음에 쓸 힘찬 마디 수
+    rest = need - strong - 4  # 끝 멜로디 앞에 힘찬 네 마디를 다시 넣는다
+    if rest >= 5:
+        low = round(.4 * rest) if rest >= 10 else 0
+        up = rest - max(2, round(.2 * rest))
+        post = [("곡", at(top), at(top + strong)), *([piece("A", 0, low * bar)] if low else []),
+                piece("B", low * bar, up * bar), piece("C", up * bar, rest * bar), ("곡", at(last - 4), None)]
+    return pre + post
+
+
 def song_plan(name, T, hit):
     """곡의 가장 크게 터지는 순간이 영상 hit초에 오도록 이어 붙일 구간 [곡의 시작초, 끝초)을 만든다. 끝초 None은 곡 끝까지.
     hit 앞은 조용한 시작과 긴장이 쌓이는 대목, hit 뒤는 가장 힘찬 대목과 끝 멜로디로 채운다"""
@@ -247,27 +279,48 @@ def bgm(P, V):
     raw = sp.run(["ffmpeg", "-v", "error", "-i", P["bgm"], "-ar", str(R), "-ac", "2",
                   "-af", "equalizer=f=2200:t=o:w=1.6:g=-3", "-f", "f32le", "-"], capture_output=True, check=True).stdout
     S = np.frombuffer(raw, np.float32).reshape(-1, 2).astype(float)
+    src = {"곡": S}
+    for k in "ABCD":
+        p = Path(P["bgm"]).parent / "쌓기" / f"{name}_{k}.flac"
+        if not p.exists():
+            sys.exit(f"배경음악 조각이 없어요: {p} — 비공개 저장소의 배경음악 폴더를 통째로 복사해 주세요")
+        src[k] = np.frombuffer(sp.run(["ffmpeg", "-v", "error", "-i", str(p), "-ar", str(R), "-ac", "2", "-f", "f32le", "-"],
+                                      capture_output=True, check=True).stdout, np.float32).reshape(-1, 2).astype(float)
     bar, calm = 240 / SONGS[name][0], SONGS[name][2]
     if name == "다시시작":  # 이 곡은 터지기 직전이 커서, 조용한 대목을 눌러 차이를 만든다
         S[round((calm - .5) * bar * R):round((SONGS[name][3] - .5) * bar * R)] *= 10 ** (-8 / 20)
     M, pos, x, hits = np.zeros((n, 2)), 0.0, int(.02 * R), []
-    plan = song_plan(name, T, hit)
-    top = SONGS[name][3] * 240 / SONGS[name][0] - 120 / SONGS[name][0]
-    for i, (a, b) in enumerate(plan):
-        if abs(a - top) < 1e-6:
+    plan = long_plan(name, T, hit)
+    top = SONGS[name][3] * bar - bar / 2
+    for i, (kind, a, b) in enumerate(plan):
+        if kind == "곡" and abs(a - top) < 1e-6:
             hits.append(pos)
-        s, e = round(a * R), len(S) if b is None else round(b * R)
-        lead = min(s, x) if i else 0  # 이음매는 박자 바로 앞 0.02초 동안 겹쳐 잇는다
-        seg = S[s - lead:e].copy()
+        X, loop = src[kind], kind in "ABC"
+        s, e = round(a * R), len(X) if b is None else round(b * R)
+        lead = x if i and (loop or s >= x) else 0  # 이음매는 박자 바로 앞 0.02초 동안 겹쳐 잇는다
+        # 조각이 바뀔 때는 앞 소리의 여운을 0.35초 남긴다(킬포인트 바로 앞은 짧게)
+        tail = int(.35 * R) if loop else 0
+        seg = (X[np.arange(s - lead, e + tail) % len(X)] if loop else X[s - lead:e]).copy()
         k = lead or x
         seg[:k] *= np.sin(np.linspace(0, np.pi / 2, k))[:, None]
         if b is not None:
-            seg[-x:] *= np.cos(np.linspace(0, np.pi / 2, x))[:, None]
+            k = tail or x
+            seg[-k:] *= np.cos(np.linspace(0, np.pi / 2, k))[:, None]
         p = round(pos * R) - lead
         k = min(len(seg), n - p)
         if k > 0:
             M[p:p + k] += seg[:k]
         pos += (e - s) / R
+    flow = []  # 사람이 읽을 흐름
+    t = 0
+    for i, (kind, a, b) in enumerate(plan):
+        d = (b if b is not None else T - t + a) - a
+        label = {"A": "잔잔", "B": "조금 쌓임", "C": "긴장", "D": "멈춤"}.get(kind, "터짐" if t >= hit - .01 else "도입")
+        if flow and flow[-1][1] == label:
+            flow[-1][2] = t + d
+        else:
+            flow.append([t, label, t + d])
+        t += d
     # 말하는 곳: 0.05초마다 재고, 0.8초보다 짧은 쉼은 말로 본다
     h = R // 20
     talk = np.array([(V[i:i + h] ** 2).mean() > 10 ** -3.6 for i in range(0, n, h)])
@@ -283,6 +336,13 @@ def bgm(P, V):
     i = math.ceil(hit * R / h)
     near = slice(i, i + 12)  # 킬포인트에서 말이 없으면 바로 커진다
     g[near] = np.where(talk[near], g[near], up)
+    if not quiet:  # 말 밑에 깔린 잔잔한 대목이 휴대폰에서도 들리게 조금 올린다
+        lift = np.zeros(len(g))
+        for t0, label, t1 in flow:
+            lift[int(t0 * R / h):math.ceil(t1 * R / h)] = {"잔잔": 5, "조금 쌓임": 3.5, "긴장": 1.5, "멈춤": 3}.get(label, 0)
+        m = np.convolve(np.pad(lift, 10, "edge"), np.ones(21) / 21, "valid")
+        m[i:] = lift[i:] if hit > 1 and not lift[i:].any() else m[i:]
+        g = g + m
     gain = np.interp(np.arange(n) / h, np.arange(len(g)) + .5, g)
     k = int(.6 * R)
     M[-k:] *= np.linspace(1, 0, k)[:, None]
@@ -291,7 +351,8 @@ def bgm(P, V):
     wr(P["bgm_track"], M)
     db = lambda a, b: 20 * math.log10(max(np.sqrt((M[int(max(0, a) * R):int(b * R)] ** 2).mean()), 1e-6))
     print(f"배경음악 {name} | 가장 크게 터지는 순간 {[round(t, 2) for t in hits]}초 (킬포인트 {hit:.2f}초)"
-          f" | 앞 2초 {db(hit - 2, hit):.0f}dB → 뒤 2초 {db(hit, hit + 2):.0f}dB | 이어 붙인 구간 {[(round(a, 1), b and round(b, 1)) for a, b in plan]}")
+          f" | 앞 2초 {db(hit - 2, hit):.0f}dB → 뒤 2초 {db(hit, hit + 2):.0f}dB")
+    print("배경음악 흐름:", " → ".join(f"{a:.1f}~{min(b, T):.1f}초 {w}" for a, w, b in flow if a < T))
     bad("배경음악이 킬포인트와 0.05초 넘게 어긋남", [] if any(abs(t - hit) < .05 for t in hits) else [hits])
     bad("말할 때 배경음악이 큼(-15dB보다 작아야 함)", [rel] if rel > -15 and not quiet else [])
 
