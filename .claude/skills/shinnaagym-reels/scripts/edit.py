@@ -182,6 +182,61 @@ def peak_rms(x, h=2400):
     return 10 * math.log10(max((c[h:] - c[:-h]).max() / h if len(m) > h else m.mean(), 1e-9))
 
 
+BAR, FIRST, LAST = 4 * 60 / 124, 2 * 60 / 124, 45  # '다시 시작' 한 마디 길이, 첫 마디 앞에서 잘린 길이, 마지막 마디
+
+
+def song_plan(T):
+    """영상 길이 T초에 맞춰 이어 붙일 마디 [시작, 끝). 처음 멜로디와 마지막 네 마디는 늘 남기고 가운데만 덜거나 되풀이한다"""
+    # 끝 멜로디의 마지막 음이 영상이 끝나기 1.3~3.2초 전에 오게 한다
+    drop = math.ceil((LAST * BAR - FIRST + 1.5 * BAR / 4 + 1.3 - T) / BAR)
+    plan, at = [], 0
+    while drop < -16:  # 아주 긴 영상: 후렴(14~30마디)을 되풀이
+        plan.append((at, 30)); at, drop = 14, drop + 16
+    if drop:
+        o = min(30, LAST - 4 - drop)
+        o = 22 if 22 < o < 28 else o  # 조용한 대목 가운데서 끊지 않는다
+        if o < 2:
+            sys.exit("배경음악을 맞추기에는 영상이 너무 짧아요(약 12초부터)")
+        plan.append((at, o)); at = o + drop
+    return plan + [(at, None)]
+
+
+def bgm(P, n):
+    """배경음악을 영상 길이(n 샘플)에 맞춰 만들고 목소리 기준(-14.5 LUFS)보다 bgm_db만큼 작게 맞춘다"""
+    raw = sp.run(["ffmpeg", "-v", "error", "-i", P["bgm"], "-ar", str(R), "-ac", "2",
+                  "-af", "equalizer=f=2200:t=o:w=1.6:g=-3", "-f", "f32le", "-"], capture_output=True, check=True).stdout
+    S = np.frombuffer(raw, np.float32).reshape(-1, 2).astype(float)
+    M, pos, x = np.zeros((n, 2)), 0, int(.02 * R)
+    plan = song_plan(n / R)
+    for i, (a, b) in enumerate(plan):
+        s = max(0, round((a * BAR - FIRST) * R))
+        e = len(S) if b is None else round((b * BAR - FIRST) * R)
+        lead = x if i else 0  # 이음매는 박자 바로 앞 0.02초 동안 겹쳐 잇는다
+        seg = S[s - lead:e].copy()
+        if lead:
+            seg[:x] *= np.sin(np.linspace(0, np.pi / 2, x))[:, None]
+        if b is not None:
+            seg[-x:] *= np.cos(np.linspace(0, np.pi / 2, x))[:, None]
+        p = pos - lead
+        k = min(len(seg), n - p)
+        M[p:p + k] += seg[:k]
+        pos += e - s
+    k = int(.6 * R)
+    M[-k:] *= np.linspace(1, 0, k)[:, None]
+    wr(new(P["bgm_track"]), M)
+    rel = P.get("bgm_db", -18)
+    M *= 10 ** ((-14.5 + rel - loud(P["bgm_track"])[0]) / 20)
+    wr(P["bgm_track"], M)
+    print("배경음악 마디", plan, "| 목소리 기준보다", round(loud(P["bgm_track"])[0] + 14.5, 1), "dB")
+    bad("배경음악이 목소리에 비해 큼(-15dB보다 작아야 함)", [rel] if rel > -15 and not P.get("voice_ref") else [])
+
+
+def wr(p, M):
+    with wave.open(str(p), "wb") as w:
+        w.setparams((2, 2, R, 0, "NONE", ""))
+        w.writeframes((np.clip(M, -1, 1) * 32767).astype(np.int16).tobytes())
+
+
 def sfx(P):
     """sfx: [초, 소리파일, 목소리보다 몇 dB 작게(음수), 강조하는 말]"""
     V = rd(P["cut_voice"])
@@ -216,11 +271,14 @@ def sfx(P):
         rows.append((t, Path(name).stem, why, peak_rms(phone(a)) - peak_rms(phone(v)), peak_rms(a) - peak_rms(v)))
     k = int(.25 * R)
     M[-k:] *= np.linspace(1, 0, k)[:, None]
-    w = wave.open(P["sfx_track"], "wb")
-    w.setparams((2, 2, R, 0, "NONE", ""))
-    w.writeframes((np.clip(M, -1, 1) * 32767).astype(np.int16).tobytes())
-    w.close()
-    ff("-i", P["cut_voice"], "-i", P["sfx_track"], "-filter_complex", "[0:a][1:a]amix=inputs=2:normalize=0:duration=first,"
+    wr(P["sfx_track"], M)
+    bed = bool(P.get("bgm"))
+    if bed:
+        bgm(P, len(V))
+    elif P.get("bgm") is not False:  # 대표가 빼 달라고 한 영상만 "bgm": false
+        bad("배경음악 빠짐", ['프로젝트 파일에 "bgm"과 "bgm_track"을 적어 주세요'])
+    ff("-i", P["cut_voice"], "-i", P["sfx_track"], *(["-i", P["bgm_track"]] if bed else []), "-filter_complex",
+       ("[0:a][1:a][2:a]amix=inputs=3" if bed else "[0:a][1:a]amix=inputs=2") + ":normalize=0:duration=first,"
        "aresample=192000,alimiter=limit=0.8:level=false:attack=2:release=60,aresample=48000", P["mix"])
     for t, n, why, ph, al in rows:
         print(f"{t:6.2f}초 {n} | {why} | 휴대폰 기준 {ph:+.1f}dB, 전체 {al:+.1f}dB")
