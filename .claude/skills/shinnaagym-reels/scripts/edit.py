@@ -118,6 +118,7 @@ def captions(P):
         sp.run(["node", HERE / "text_png.js", "english", d, str(zoom(P))],
                input=json.dumps([{"x": x, "dark": j in light} for j, x in enumerate(E)]), text=True, check=True)
     fx_captions(P, C, d)
+    tap_render(P)
 
 
 def fx(P):
@@ -167,6 +168,57 @@ def title(P):
     Path(P["work"]).mkdir(parents=True, exist_ok=True)
     sp.run(["node", HERE / "text_png.js", "title", P["work"], str(zoom(P))], input=json.dumps([P["title"]]), text=True, check=True)
     ff("-i", P["work"] + "/제목.png", "-vf", f"format=rgba,pad={1080*zoom(P)}:{1920*zoom(P)}:0:{title_y(P)*zoom(P)}:color=black@0", P["work"] + "/제목_캡컷용.png")
+
+
+TAP_WORDS = (("저장", r"저장\s*(해|하|버튼|눌)"), ("공유", r"공유\s*(해|하|버튼|눌)|보내\s*(주|보)"))
+
+
+def cue_at(P, t):
+    """완성본 t초에 떠 있는 자막 (번호, 시작프레임, 끝프레임)"""
+    C = cues(P)
+    j = max((j for j, c in enumerate(C) if c[0] <= t * FPS), default=0)
+    return j, C[j][0], C[j][1]
+
+
+def taps(P):
+    """tap: [["저장" 또는 "공유", 그 말이 나오는 완성본 초]]. 그 말에 맞춰 버튼이 눌리고 클릭 소리가 난다. 그림 목록으로 돌려준다"""
+    G = []
+    for i, (kind, t, *y) in enumerate(P.get("tap") or []):
+        _, s, e = cue_at(P, t)
+        s = max(s, round((t - 1.2) * FPS))  # 누르기 전에 길어야 1.2초 보여 준다
+        e = min(total(P), max(e, round((t + .9) * FPS)))
+        G.append({"file": f"{P['work']}/버튼{i}.mov", "start": s, "end": e, "y": y[0] if y else 1120, "kind": kind, "at": t})
+    return G
+
+
+def tap_render(P):
+    """버튼 그림을 만들고, 저장·공유라는 말에 버튼이 빠졌는지 본다"""
+    G, C = taps(P), cues(P)
+    bad("버튼 이름이 저장·공유가 아님", [g["kind"] for g in G if g["kind"] not in ("저장", "공유")])
+    if P.get("tap") is not False:  # 부탁하는 말이 아니라 내용 설명일 때만 "tap": false
+        bad("저장·공유라는 말에 버튼(tap)이 없음", [plain(x) for j, (*_, x) in enumerate(C) for k, w in TAP_WORDS
+            if re.search(w, plain(x)) and not any(g["kind"] == k and cue_at(P, g["at"])[0] == j for g in G)])
+    bad("버튼과 설명 그림이 겹침", [f"{g['at']}초 {Path(o['file']).stem}" for g in G for o in P.get("graphics", [])
+        if o["start"] < g["end"] and g["start"] < o["end"] and o["y"] < g["y"] + 400])
+    if FAIL or not G:
+        return
+    data = {str(i): {"kind": g["kind"], "at": g["at"] - g["start"] / FPS, "d": (g["end"] - g["start"]) / FPS} for i, g in enumerate(G)}
+    html = Path(P["work"]) / "버튼.html"
+    html.write_text((HERE / "tap_button.html").read_text().replace("__DATA__", json.dumps(data, ensure_ascii=False)).replace("__ZOOM__", str(zoom(P))))
+    for i, g in enumerate(G):
+        sp.run(["node", HERE / "render_overlay.js", html, str(i), str(g["end"] - g["start"]), g["file"]], check=True)
+    print("저장·공유 버튼", len(G), "개")
+
+
+def click_sound(P):
+    """버튼을 누르는 소리. 받은 효과음에는 클릭이 없어서 earshot으로 한 번 만들어 둔다"""
+    f = Path("효과음/클릭.wav")
+    if not f.exists():
+        f.parent.mkdir(exist_ok=True)
+        sp.run([str(Path.home() / ".local/share/uv/tools/earshot/bin/python"), "-c",
+                "import sys;from earshot.make import make;make('click/mouse',sys.argv[1],seed=1)", str(f.resolve().with_name("클릭_원본.wav"))], check=True)
+        ff("-i", f.with_name("클릭_원본.wav"), "-af", "volume=14dB,asoftclip=type=tanh:oversample=4,volume=-3dB", "-ar", R, "-ac", 2, "-c:a", "pcm_s16le", f)  # 뾰족한 소리를 눌러야 휴대폰에서도 들린다
+    return str(f)
 
 
 def check_captions(P):
@@ -523,7 +575,7 @@ def sfx(P):
         usual = sorted((w for w in (ref[i:i + 2 * R] for i in range(0, len(ref) - R, 2 * R)) if peak_rms(w) > -30),
                        key=peak_rms)
         usual = usual[len(usual) // 2]
-    for t, name, rel, why in P["sfx"]:
+    for t, name, rel, why in sorted(P["sfx"] + [[g["at"], click_sound(P), -3, f"{g['kind']} 버튼"] for g in taps(P)]):
         a = rd(name)[: int(1.3 * R)].copy()
         k = min(len(a) // 4, 4800)
         a[-k:] *= np.linspace(1, 0, k)[:, None]
@@ -551,7 +603,7 @@ def sfx(P):
        "aresample=192000,alimiter=limit=0.8:level=false:attack=2:release=60,aresample=48000", P["mix"])
     for t, n, why, ph, al in rows:
         print(f"{t:6.2f}초 {n} | {why} | 휴대폰 기준 {ph:+.1f}dB, 전체 {al:+.1f}dB")
-    n = [r[1] for r in rows]
+    n = [r[1] for r in rows if r[1] != "클릭"]  # 저장·공유 버튼 소리는 따로 센다
     lim = math.ceil(12 * total(P) / FPS / 50)
     bad(f"효과음 남발({lim}개까지)", n[lim:])
     bad("소리 종류 5가지 초과", sorted(set(n))[5:])
@@ -588,7 +640,7 @@ def compose(P, clean=False):
             f += f"[s{i}]trim=start_frame={a}:end_frame={b},setpts=PTS-STARTPTS[v{i}];"
         f += "".join(f"[v{i}]" for i in range(len(v))) + f"concat=n={len(v)},fps=30,settb=1/30,setpts=N[x0];"
         n = i = 0
-        for g in P.get("graphics", []):  # 투명 그림: start/end는 완성본 프레임, y는 세로 위치
+        for g in P.get("graphics", []) + ([] if clean else taps(P)):  # 투명 그림: start/end는 완성본 프레임, y는 세로 위치
             s, e = max(lo, g["start"]), min(hi, g["end"])
             if s >= e:
                 continue
