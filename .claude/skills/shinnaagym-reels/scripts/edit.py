@@ -353,10 +353,49 @@ def under_voice(M, V, talk, h, hit, limit=-11.5, pre=3):
     return M, ratio(M.mean(1)).max()
 
 
+def calm_bgm(P, V):
+    """피짱 전용 곡 '아침통기타'. 영상 길이와 킬포인트에 맞춰 곡을 새로 만들고, 말이 없을 때만 부드럽게 6dB 키운다"""
+    hit, T, h = P.get("bgm_hit"), len(V) / R, R // 20
+    if hit is None:
+        sys.exit('"bgm_hit"에 킬포인트(핵심 동작이 나오는 완성본 초)를 적어 주세요. 없는 영상이면 false')
+    hit = T * .5 if hit is False else hit
+    if not 2 <= hit <= T - 6:
+        sys.exit("아침통기타의 bgm_hit은 영상 시작 2초 뒤부터 끝나기 6초 전 사이여야 해요")
+    code = Path(P["bgm"]).parent / "만든코드" / "calm.py"
+    py = Path.home() / ".local/share/uv/tools/earshot/bin/python"
+    for p, why in ((code, "비공개 저장소의 배경음악 폴더를 통째로 복사해 주세요"), (py, "earshot을 먼저 설치해 주세요")):
+        if not p.exists():
+            sys.exit(f"{p}가 없어요 — {why}")
+    out = new(P["bgm_track"])
+    sp.run([str(py), str(code.resolve()), str(hit), str(T), str(Path(out).resolve())], check=True)
+    M = np.frombuffer(sp.run(["ffmpeg", "-v", "error", "-i", str(out), "-ar", str(R), "-ac", "2", "-f", "f32le", "-"],
+                             capture_output=True, check=True).stdout, np.float32).reshape(-1, 2).astype(float)
+    M = np.pad(M, ((0, max(0, len(V) - len(M))), (0, 0)))[:len(V)]
+    talk = np.array([(V[i:i + h] ** 2).mean() > 10 ** -3.6 for i in range(0, len(V), h)])
+    idx = np.flatnonzero(talk)
+    for a, b in zip(idx, idx[1:]):
+        if b - a <= 16:
+            talk[a:b] = True
+    g = np.convolve(np.pad(np.where(talk, 0., 6.), 8, "edge"), np.ones(17) / 17, "valid")
+    for a, b, db in P.get("bgm_dip", []):  # 묻히는 말이 있는 자리만 낮춘다: [[시작초, 끝초, dB]]
+        g[int(a * 20):math.ceil(b * 20)] -= db
+    M *= 10 ** ((P.get("bgm_db", -27) - 10 * np.log10((M ** 2).mean()) + np.interp(np.arange(len(M)) / h, np.arange(len(g)) + .5, g)[:, None]) / 20)
+    if talk.any():
+        M, worst = under_voice(M, V, talk, h, int(hit * R / h), limit=-12.5, pre=0)
+        print(f"말할 때 배경음악은 목소리보다 가장 큰 5초에서도 {-worst:.1f}dB 작음")
+        bad("배경음악이 목소리보다 11dB 이상 작지 않음", [f"{worst:.1f}dB"] if worst > -11 else [])
+    k = int(.6 * R)
+    M[-k:] *= np.linspace(1, 0, k)[:, None]
+    wr(P["bgm_track"], M)
+    print(f"배경음악 아침통기타: 0~{hit:.1f}초 통기타 → {hit:.1f}초부터 마림바 멜로디")
+
+
 def bgm(P, V):
     """곡을 영상 길이와 킬포인트(bgm_hit)에 맞추고, 말할 때는 작게, 말이 없을 때는 크게 깐다"""
     n, T = len(V), len(V) / R
     name = Path(P["bgm"]).stem
+    if name == "아침통기타":
+        return calm_bgm(P, V)
     if name not in SONGS:
         sys.exit(f"모르는 배경음악이에요: {name} — {', '.join(SONGS)} 가운데서 고르세요")
     if "bgm_hit" not in P:
