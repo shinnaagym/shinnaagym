@@ -338,9 +338,11 @@ export async function ensureRecurringEventSessions(): Promise<void> {
   await Promise.all(
     losers.map(({ event, occurrenceDate }) =>
       query(
+        // entry_type이 'blocked'인 것이 정상이지만, 'memo'로 잘못 들어간 과거
+        // 칸(아래 winners INSERT가 고쳐지기 전 생긴 것)도 함께 치운다.
         `DELETE FROM class_sessions
          WHERE coach_id = ANY($1::int[]) AND session_date = $2 AND session_hour = ANY($3::int[])
-           AND entry_type = 'memo' AND memo = $4`,
+           AND entry_type IN ('memo', 'blocked') AND memo = $4`,
         [coachIds, occurrenceDate, hoursOf(event), event.name],
       ),
     ),
@@ -353,10 +355,17 @@ export async function ensureRecurringEventSessions(): Promise<void> {
       );
       if (allowedCoachIds.length === 0) return Promise.resolve();
       return query(
+        // entry_type은 '수업 불가'와 같은 'blocked'여야 예약 공개 페이지·회원
+        // 개인페이지(entry_type <> 'memo' 기준으로 마감을 계산)에서도 실제로
+        // 막힌다. ON CONFLICT의 DO UPDATE ... WHERE는, 과거 버그로 'memo'
+        // 타입으로 잘못 들어간 이 일정 자신의 칸만 골라 'blocked'로 고치고,
+        // 수동으로 만든 실제 예약·다른 메모는 절대 건드리지 않는다.
         `INSERT INTO class_sessions (coach_id, session_date, session_hour, memo, entry_type)
-         SELECT c, $2::text, h, $4::text, 'memo'
+         SELECT c, $2::text, h, $4::text, 'blocked'
          FROM unnest($1::int[]) AS c, unnest($3::int[]) AS h
-         ON CONFLICT (coach_id, session_date, session_hour) DO NOTHING`,
+         ON CONFLICT (coach_id, session_date, session_hour) DO UPDATE
+           SET entry_type = 'blocked', memo = $4
+           WHERE class_sessions.entry_type = 'memo' AND class_sessions.memo = $4`,
         [allowedCoachIds, occurrenceDate, hoursOf(event), event.name],
       );
     }),

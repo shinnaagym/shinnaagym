@@ -10,6 +10,7 @@ import {
   listCoaches,
   listMemberSessions,
 } from "@/lib/schedule";
+import { ensureRecurringEventSessions } from "@/lib/recurring-events";
 import { getLatestContractByMember } from "@/lib/contracts";
 import { listAssessmentsByMember } from "@/lib/assessments";
 import { listPtLogsByMember } from "@/lib/pt-logs";
@@ -66,6 +67,11 @@ export default async function MyReservationPage({
   if (!member) {
     notFound();
   }
+
+  // 청소 시간 같은 정기 일정은 관리자가 스케줄표를 열어야 그 달의 실제 막힘
+  // 칸(class_sessions)이 생기는데, 회원님은 스케줄표를 보지 않으므로 여기서도
+  // 먼저 채워 넣어야 "담당 선생님 가능 시간"에 곧바로 반영된다.
+  await ensureRecurringEventSessions();
 
   const [
     progress,
