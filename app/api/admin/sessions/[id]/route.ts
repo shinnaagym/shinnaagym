@@ -143,9 +143,12 @@ export async function DELETE(
     const ops: UndoOp[] = [{ op: "insert", table: "class_sessions", data: before }];
     if (linkedReservation) ops.push({ op: "insert", table: "reservations", data: linkedReservation });
     await recordUndo(`${before.session_date} ${before.session_hour}시 일정 삭제`, ops);
-    // 정기 일정이 채워 넣은 메모 칸이었다면, 다음 스케줄표 조회 때
+    // 정기 일정이 채워 넣은 칸(정상적으로는 'blocked', 과거 버그로 'memo'로
+    // 들어간 것도 있을 수 있음)이었다면, 다음 스케줄표 조회 때
     // ensureRecurringEventSessions가 이 자리를 다시 채우지 않도록 기록한다.
-    if (before.entry_type === "memo") {
+    // skipRecurringOccurrence는 memo 텍스트와 이름이 같은 활성 정기 일정이
+    // 없으면 아무 일도 하지 않으므로, 일반 개인 메모·수업불가를 지워도 안전하다.
+    if (before.entry_type === "memo" || before.entry_type === "blocked") {
       await skipRecurringOccurrence(before.memo, before.session_date, before.coach_id);
     }
   }
