@@ -294,14 +294,14 @@ def song_plan(name, T, hit):
     return pre + post + [(at(start), None)]
 
 
-def under_voice(M, V, talk, h, hit, limit=-11.5):
+def under_voice(M, V, talk, h, hit, limit=-11.5, pre=3):
     """말하는 5초마다 음악이 목소리보다 limit dB 넘게 커지지 않게 그 자리만 낮춘다.
-    터지는 차이를 살리려고 킬포인트 앞은 3dB 더 작게 맞추고, 터지는 첫 0.5초는 재지도 낮추지도 않는다"""
+    터지는 차이를 살리려고 킬포인트 앞은 pre dB(기본 3) 더 작게 맞추고, 터지는 첫 0.5초는 재지도 낮추지도 않는다"""
     n, k = len(talk), 50
     e = lambda x: np.array([(x[j * h:j * h + h] ** 2).mean() for j in range(n)]) * talk
     v, edge = e(V), [0, min(hit, n), min(hit + 10, n), n]
     parts = [(edge[0], edge[1]), (edge[2], edge[3])]
-    cap = np.where(np.arange(n) < hit, limit - 3, limit)
+    cap = np.where(np.arange(n) < hit, limit - pre, limit)
 
     def ratio(m):
         b, out = e(m), np.full(n, -99.)
@@ -336,15 +336,16 @@ def bgm(P, V):
     hit = T * .6 if P["bgm_hit"] is False else P["bgm_hit"]
     if not 1 <= hit <= T - 1:
         sys.exit("bgm_hit은 영상 시작 1초 뒤부터 끝나기 1초 전 사이여야 해요")
+    low = f"bass=g={P.get('bgm_low', 0)}:f=180:w=0.7"  # 저음만 줄이면 같은 크기에서도 휴대폰으로 더 또렷하게 들린다
     raw = sp.run(["ffmpeg", "-v", "error", "-i", P["bgm"], "-ar", str(R), "-ac", "2",
-                  "-af", "equalizer=f=2200:t=o:w=1.6:g=-3", "-f", "f32le", "-"], capture_output=True, check=True).stdout
+                  "-af", "equalizer=f=2200:t=o:w=1.6:g=-3," + low, "-f", "f32le", "-"], capture_output=True, check=True).stdout
     S = np.frombuffer(raw, np.float32).reshape(-1, 2).astype(float)
     src = {"곡": S}
     for k in "ABCD":
         p = Path(P["bgm"]).parent / "쌓기" / f"{name}_{k}.flac"
         if not p.exists():
             sys.exit(f"배경음악 조각이 없어요: {p} — 비공개 저장소의 배경음악 폴더를 통째로 복사해 주세요")
-        src[k] = np.frombuffer(sp.run(["ffmpeg", "-v", "error", "-i", str(p), "-ar", str(R), "-ac", "2", "-f", "f32le", "-"],
+        src[k] = np.frombuffer(sp.run(["ffmpeg", "-v", "error", "-i", str(p), "-ar", str(R), "-ac", "2", "-af", low, "-f", "f32le", "-"],
                                       capture_output=True, check=True).stdout, np.float32).reshape(-1, 2).astype(float)
     bar, calm = 240 / SONGS[name][0], SONGS[name][2]
     if name == "다시시작":  # 이 곡은 터지기 직전이 커서, 조용한 대목을 눌러 차이를 만든다
@@ -417,7 +418,7 @@ def bgm(P, V):
     wr(new(P["bgm_track"]), M)
     M *= 10 ** ((-14.5 + rel - loud(P["bgm_track"])[0] + gain[:, None]) / 20)
     if not quiet:
-        M, worst = under_voice(M, V, talk, h, i)
+        M, worst = under_voice(M, V, talk, h, i, pre=P.get("bgm_pre", 3))
     wr(P["bgm_track"], M)
     db = lambda a, b: 20 * math.log10(max(np.sqrt((M[int(max(0, a) * R):int(b * R)] ** 2).mean()), 1e-6))
     print(f"배경음악 {name} | 가장 크게 터지는 순간 {[round(t, 2) for t in hits]}초 (킬포인트 {hit:.2f}초)"
