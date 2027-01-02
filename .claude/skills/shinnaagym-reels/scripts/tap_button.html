@@ -1,0 +1,23 @@
+<!doctype html><meta charset="utf-8"><canvas id="c"></canvas><script>
+// "저장"·"공유"라는 말에 나오는 버튼. edit.py captions가 __DATA__에 {이름:{kind:'저장'|'공유', at:누르는 초, d:길이}}를 넣고 render_overlay.js로 뽑는다
+// 흰 버튼이 나오고 → 손가락이 누르는 순간(at) 작아졌다 커지며 → 아이콘이 까맣게 채워진다. 높이 400, 버튼 가운데 y 150
+const D=__DATA__,W=1080,H=400,Z=__ZOOM__,INK='#16241F',CORAL='#E2734F',c=document.getElementById('c'),g=c.getContext('2d');c.width=W*Z;c.height=H*Z;
+const cl=(x,a=0,b=1)=>Math.max(a,Math.min(b,x)),out=x=>1-(1-cl(x))**3;
+const P={'저장':['M20 21 12 13.44 4 21V3h16z'],'공유':['M22 3 9.22 10.08','M11.7 20.33 22 3H2l7.22 7.08z']};
+function icon(kind,x,y,s,fill){g.save();g.translate(x,y);g.scale(s/24,s/24);g.translate(-12,-12);g.lineWidth=2;g.lineJoin='round';g.lineCap='round';g.strokeStyle=INK;
+ const p=P[kind],last=new Path2D(p[p.length-1]);if(fill>0){g.save();g.globalAlpha*=fill;g.fillStyle=INK;g.fill(last);g.restore()}g.stroke(last);
+ if(p.length>1){g.strokeStyle=fill>.5?'#FFFFFF':INK;g.lineWidth=fill>.5?1.6:2;g.stroke(new Path2D(p[0]))}g.restore()}
+function finger(x,y){g.save();g.translate(x,y);g.rotate(-.42);g.lineWidth=7;g.strokeStyle=INK;g.fillStyle='#F1CDB4';g.beginPath();g.moveTo(-34,500);g.lineTo(-34,30);g.arc(0,30,34,Math.PI,0);g.lineTo(34,500);g.fill();g.stroke();
+ g.fillStyle='#FFF4EC';g.lineWidth=5;g.beginPath();g.roundRect(-19,8,38,44,17);g.fill();g.stroke();g.restore()}
+function drawT(n,t){const o=D[n],u=t+1/30-o.at;g.setTransform(Z,0,0,Z,0,0);g.clearRect(0,0,W,H);
+ const a=out((t+1/30)/.2),w=470,h=190,y=150+(1-a)*50;
+ const press=u<-.06?0:u<0?(u+.06)/.06:u<.12?1-u/.12:0,pop=u>.1&&u<.34?Math.sin((u-.1)/.24*Math.PI)*.05:0,s=1-.1*press+pop,fill=cl((u-.02)/.08);
+ g.globalAlpha=a;
+ if(u>0&&u<.45){const r=u/.45;g.save();g.globalAlpha=a*(1-r);g.strokeStyle=CORAL;g.lineWidth=10*(1-r)+2;g.beginPath();g.roundRect(W/2-w/2-r*34,y-h/2-r*34,w+r*68,h+r*68,h/2+r*34);g.stroke();g.restore()}
+ g.save();g.translate(W/2,y);g.scale(s,s);g.shadowColor='rgba(8,16,13,.28)';g.shadowBlur=22*Z;g.shadowOffsetY=6*Z;g.fillStyle='#FFFFFF';g.beginPath();g.roundRect(-w/2,-h/2,w,h,h/2);g.fill();g.shadowColor='transparent';
+ icon(o.kind,-105,0,118,fill);g.fillStyle=INK;g.font='700 84px Pretendard';g.textBaseline='middle';g.textAlign='left';g.letterSpacing='-2px';g.fillText(o.kind,-14,5);g.restore();
+ // 손가락: 오른쪽 아래에서 올라와 누르고 물러난다. 글자를 가리지 않게 아이콘 아래쪽을 누른다
+ const near=u<0?out(1-cl(-u/.32)):1-cl((u-.1)/.22)**2;if(near>0){g.globalAlpha=a*cl(near*2);finger(W/2-96+(1-near)*60,y+28+(1-near)*170)}
+ // 손가락 아래쪽은 잘려 보이지 않게 서서히 사라진다
+ g.globalAlpha=1;const m=g.createLinearGradient(0,H-130,0,H);m.addColorStop(0,'rgba(0,0,0,0)');m.addColorStop(1,'#000');g.globalCompositeOperation='destination-out';g.fillStyle=m;g.fillRect(0,H-130,W,130);g.globalCompositeOperation='source-over';return c.toDataURL('image/png')}
+</script>
