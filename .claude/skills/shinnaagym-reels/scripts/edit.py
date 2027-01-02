@@ -10,8 +10,12 @@ HERE = Path(__file__).resolve().parent
 R, FPS = 48000, 30
 X264 = ["-r", "30", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-colorspace", "bt709",
         "-color_primaries", "bt709", "-color_trc", "bt709"]
-EN_DOWN = 104  # 영어 줄 그림이 한글 자막 그림보다 내려가는 정도(1080 기준)
 FAIL = []
+
+
+def en_down(P):
+    """영어 줄 그림이 한글 자막 그림보다 내려가는 정도(1080 기준). 흰 상자면 상자 아래로 더 내린다"""
+    return 122 if boxed(P) else 104
 
 
 def ff(*a):
@@ -102,8 +106,9 @@ def captions(P):
     check_captions(P)
     d = Path(P["work"]) / "자막"
     d.mkdir(parents=True, exist_ok=True)
-    # 기본은 상자 없는 담백 자막. 예전 크림 상자 자막은 "caption_style": "상자". 밝은 화면에 놓이는 자막 번호는 caption_dark에 적는다
-    items = [{"x": x, "dark": j in P.get("caption_dark", [])} for j, (*_, x) in enumerate(C)] if plain_style(P) else [x for *_, x in C]
+    # 기본은 한글만 흰 상자("흰상자"). 상자 없는 예전 자막은 "담백", 예전 크림 상자는 "상자".
+    # caption_dark에 적은 번호는 밝은 화면이라 상자 밖 글자(영어, 담백 자막)를 어둡게 한다
+    items = [{"x": x, "box": boxed(P), "dark": j in P.get("caption_dark", [])} for j, (*_, x) in enumerate(C)] if plain_style(P) else [x for *_, x in C]
     sp.run(["node", HERE / "text_png.js", "caption", d, str(zoom(P))], input=json.dumps(items), text=True, check=True)
     E = P.get("captions_en")
     if E:
@@ -120,8 +125,14 @@ def fx(P):
     return {int(k): v for k, v in P.get("caption_fx", {}).items()}
 
 
+def boxed(P):
+    """한글만 흰 상자(2027-01-02 확정한 기본)"""
+    return P.get("caption_style", "흰상자") == "흰상자"
+
+
 def plain_style(P):
-    return P.get("caption_style", "담백") == "담백"
+    """크기는 그대로 두고 색으로만 강조하는 자막(흰상자, 담백)"""
+    return boxed(P) or P["caption_style"] == "담백"
 
 
 FX_KINDS = ("pop", "slam", "gold", "wave", "spread", "tumble", "grow", "soft")
@@ -136,14 +147,14 @@ def fx_captions(P, C, d):
     bad("강조 표시(** 또는 !!)가 없는 움직이는 자막", [j for j in F if plain(C[j][2]) == C[j][2]])
     bad("강조하는 말이 자막 밖", [j for j, v in F.items() if not C[j][0] - 1 <= v[1] * FPS < C[j][1] - 8])
     if plain_style(P):
-        bad("담백 자막에 큰 움직임(soft만 가능)", [f"{j}:{v[0]}" for j, v in F.items() if v[0] != "soft"])
-        bad("담백 자막의 강조가 15초에 1개보다 많음", sorted(F)[math.ceil(total(P) / FPS / 15):])
+        bad("흰상자·담백 자막에 큰 움직임(soft만 가능)", [f"{j}:{v[0]}" for j, v in F.items() if v[0] != "soft"])
+        bad("흰상자·담백 자막의 강조가 15초에 1개보다 많음", sorted(F)[math.ceil(total(P) / FPS / 15):])
     o = sorted(F)
     bad("같은 움직임 연달아", [f"{a}~{b}" for a, b in zip(o, o[1:]) if F[a][0] == F[b][0] != "soft"])
     if FAIL:
         return
     data = {j: {"x": C[j][2], "fx": v[0], "at": max(0, round(v[1] - C[j][0] / FPS, 3)), "d": (C[j][1] - C[j][0]) / FPS,
-                "dark": bool(len(v) > 2 and v[2])} for j, v in F.items()}
+                "dark": boxed(P) or bool(len(v) > 2 and v[2]), "box": boxed(P)} for j, v in F.items()}
     html = d / "강조자막.html"
     html.write_text((HERE / "caption_fx.html").read_text().replace("__DATA__", json.dumps(data, ensure_ascii=False)))
     with ThreadPoolExecutor(3) as ex:
@@ -558,7 +569,7 @@ def compose(P, clean=False):
                 continue
             if P.get("captions_en"):  # 영어 줄은 한글 글자 바로 아래
                 cmd += ["-i", f"{P['work']}/자막/영어{j:02}.png"]; n += 1
-                f += f"[x{i}][{n}:v]overlay=0:{(caption_y(P, j)+EN_DOWN)*zoom(P)}:enable='between(n,{s-lo},{e-lo-1})'[x{i+1}];"
+                f += f"[x{i}][{n}:v]overlay=0:{(caption_y(P, j)+en_down(P))*zoom(P)}:enable='between(n,{s-lo},{e-lo-1})'[x{i+1}];"
                 i += 1
             if j in F:  # 움직이는 강조 자막: 높이 420, 가운데가 보통 자막과 같다
                 cmd += ["-i", f"{P['work']}/자막/{j:02}.mov"]; n += 1
